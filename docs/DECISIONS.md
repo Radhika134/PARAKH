@@ -70,3 +70,28 @@
 - **Context:** Product intelligence applications risk user misinterpretation if health observations sound like diagnostic claims or safety guarantees.
 - **Decision:** Programmatically enforce non-medical guardrails in both LLM system prompts and UI disclaimers.
 - **Consequences:** Mitigates legal liability, maintains scientific integrity, and sets clear user expectations.
+
+---
+
+## ADR-010: Official Google Gen AI JS SDK (`@google/genai`) with Grounded Citation Verification
+- **Status:** APPROVED (Phase 7 Implementation)
+- **Context:** Phase 7 requires connecting extracted product data, RAG evidence, and user preferences to an LLM to generate evidence-grounded transparency reports. Prior designs considered Python microservices or legacy SDKs.
+- **Decision:**
+  1. Use the official `@google/genai` (v3.3.0) SDK natively in Node.js/Express, eliminating Python sidecar dependencies for AI analysis.
+  2. Implement strict server-side citation verification: each RAG evidence chunk is passed to Gemini with a backend `[EVIDENCE_ID: <chunkId>]`. The server cross-verifies all returned citations against its internal `validEvidenceMap` and strips ungrounded or invented citations.
+  3. Keep the model configurable via `GEMINI_MODEL` (defaulting to `gemini-1.5-flash`), with structured output enabled (`responseMimeType: 'application/json'`).
+  4. Implement deterministic matching for user preference rules (fragrance-free, paraben-free, etc.) before prompt generation to ensure critical warnings are never missed by LLM reasoning.
+- **Consequences:** Eliminates Python runtime complexity, prevents AI hallucination of regulatory sources, and keeps all sensitive API keys strictly server-side.
+
+---
+
+## ADR-011: Anonymous Session Ownership Model for Report Persistence
+- **Status:** APPROVED (Phase 8 Implementation)
+- **Context:** PARAKH currently operates without a mandatory user authentication/login subsystem. Phase 8 requires persisting reports and analysis history in MongoDB while supporting user/session ownership and preventing unauthorized cross-user deletion or access.
+- **Decision:**
+  1. Extract user identification from request `x-user-id` header, request body `userId`, or query param, falling back to a default anonymous session identifier `usr_anonymous_default`.
+  2. Scope queries and deletions to the requesting session ID. Default anonymous sessions can view anonymous reports, while named sessions are strictly isolated.
+  3. Prevent duplicate database writes: evaluate incoming `report_id` prior to insert and handle MongoDB unique constraint error code 11000 gracefully.
+  4. Implement an in-memory dual-store fallback (`inMemoryReports` and `inMemoryHistory`) when MongoDB is offline for zero-downtime evaluation.
+- **Known Limitations & Documented Trade-off:** Since PARAKH does not yet feature cryptographic JWT authentication or password-gated user accounts, client-supplied `userId` values cannot be treated as a hardened security boundary. This is documented explicitly as an architectural trade-off suited for college demonstration and viva evaluation.
+

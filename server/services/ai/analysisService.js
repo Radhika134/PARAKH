@@ -1,0 +1,683 @@
+/**
+ * analysisService.js — Phase 7 AI Analysis & Grounded Personalization Engine
+ *
+ * Coordinates:
+ *   1. Normalization of Phase 4 extracted product and ingredient data.
+ *   2. User preferences normalization & deterministic avoidance matching.
+ *   3. Phase 6 RAG evidence retrieval & MongoDB canonical ingredient enrichment.
+ *   4. Gemini API reasoning via promptBuilderService & geminiService.
+ *   5. Backend citation verification against actual retrieved evidence set.
+ *   6. Assembly of evidence-grounded JSON transparency report.
+ */
+
+const retrievalService = require('../rag/retrievalService');
+const { getIngredientByCanonicalName } = require('../ingredientDbService');
+const { validateIngredient } = require('../extractionService');
+const promptBuilderService = require('./promptBuilderService');
+const geminiService = require('./geminiService');
+const Preference = require('../../models/Preference');
+const { isDbConnected } = require('../../config/db');
+
+// Supported product categories
+const VALID_CATEGORIES = ['food', 'skincare', 'supplements', 'unknown'];
+
+class AnalysisService {
+  /**
+   * Normalizes and validates the incoming extraction payload.
+   * @param {Object} extraction
+   * @returns {Object} Normalized extraction data
+   */
+  normalizeExtractionInput(extraction) {
+    if (!extraction || typeof extraction !== 'object') {
+      const err = new Error('Extraction payload is required for AI analysis.');
+      err.code = 'ERR_MISSING_EXTRACTION_PAYLOAD';
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const product = extraction.product || {};
+    const rawCategory = (product.category || 'unknown').toLowerCase();
+    const category = VALID_CATEGORIES.includes(rawCategory) ? rawCategory : 'unknown';
+
+    const rawIngredients = Array.isArray(extraction.ingredients) ? extraction.ingredients : [];
+
+    // Protection: If extraction metadata explicitly flags ingredients not detected
+    if (extraction.extractionMetadata?.ingredientsDetected === false) {
+      const err = new Error('No ingredients were detected on this product label. Please scan the label section containing "Ingredients:" or enter ingredients manually before requesting AI analysis.');
+      err.code = 'ERR_NO_INGREDIENTS_DETECTED';
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (rawIngredients.length === 0) {
+      const err = new Error('Extraction payload contains an empty ingredients list. At least one ingredient is required.');
+      err.code = 'ERR_EMPTY_INGREDIENTS';
+      err.statusCode = 400;
+      throw err;
+    }
+
+    if (rawIngredients.length > 100) {
+      const err = new Error('Ingredients list exceeds maximum allowable limit of 100 items.');
+      err.code = 'ERR_EXCESSIVE_INPUT';
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // Deduplicate and normalize ingredient names while preserving original label text
+    const seen = new Set();
+    const normalizedIngredients = [];
+
+    for (let idx = 0; idx < rawIngredients.length; idx++) {
+      const item = rawIngredients[idx];
+      let name = '';
+      let originalText = '';
+      let confidence = 75;
+      let status = 'unverified';
+
+      if (typeof item === 'string') {
+        name = item.trim();
+        originalText = item.trim();
+      } else if (item && typeof item === 'object') {
+        name = (item.name || '').trim();
+        originalText = (item.originalText || item.name || '').trim();
+        confidence = typeof item.confidence === 'number' ? item.confidence : (typeof item.extractionConfidence === 'number' ? item.extractionConfidence : 75);
+        status = item.status || 'unverified';
+      }
+
+      if (!name) continue;
+
+      // Filter out obvious OCR noise or corrupt fragments
+      if (!validateIngredient(name, originalText)) {
+        continue;
+      }
+
+      const lower = name.toLowerCase();
+      if (!seen.has(lower)) {
+        seen.add(lower);
+        normalizedIngredients.push({
+          name,
+          originalText,
+          confidence,
+          status,
+          position: normalizedIngredients.length + 1
+        });
+      }
+    }
+
+    if (normalizedIngredients.length === 0) {
+      const err = new Error('No valid or recognizable ingredient names could be identified. Please scan a clearer image of the ingredient list or enter ingredients manually.');
+      err.code = 'ERR_NO_INGREDIENTS_DETECTED';
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const metadata = extraction.extractionMetadata || {};
+
+    return {
+      product: {
+        name: (product.name || '').trim() || null,
+        brand: (product.brand || '').trim() || null,
+        category
+      },
+      ingredients: normalizedIngredients,
+      warnings: Array.isArray(extraction.warnings) ? extraction.warnings : [],
+      claims: Array.isArray(extraction.claims) ? extraction.claims : [],
+      allergens: Array.isArray(extraction.allergens) ? extraction.allergens : [],
+      nutrition: Array.isArray(extraction.nutrition) ? extraction.nutrition : [],
+      usage: Array.isArray(extraction.usage) ? extraction.usage : [],
+      extractionMetadata: {
+        ocrConfidence: typeof metadata.ocrConfidence === 'number' ? metadata.ocrConfidence : 75,
+        extractionConfidenceScore: typeof metadata.extractionConfidenceScore === 'number' ? metadata.extractionConfidenceScore : 75,
+        lowConfidence: Boolean(metadata.lowConfidence || metadata.ocrConfidence < 60),
+        uncertainties: Array.isArray(metadata.uncertainties) ? metadata.uncertainties : []
+      }
+    };
+  }
+
+  /**
+   * Normalizes user preferences from request or database.
+   * @param {Object} [explicitPreferences]
+   * @param {string} [userId]
+   * @returns {Promise<Object>}
+   */
+  async normalizePreferences(explicitPreferences = {}, userId = null) {
+    let merged = {
+      skin_type: '',
+      skin_concerns: [],
+      sensitivities: [],
+      dietary_preferences: [],
+      allergies: [],
+      activeTags: [],
+      avoidIngredients: []
+    };
+
+    // If userId provided and MongoDB connected, attempt to fetch stored preferences
+    if (userId && isDbConnected()) {
+      try {
+        const stored = await Preference.findOne({ user_id: userId }).lean();
+        if (stored) {
+          if (stored.skin_type) merged.skin_type = stored.skin_type;
+          if (Array.isArray(stored.skin_concerns)) merged.skin_concerns.push(...stored.skin_concerns);
+          if (Array.isArray(stored.sensitivities)) merged.sensitivities.push(...stored.sensitivities);
+          if (Array.isArray(stored.dietary_preferences)) merged.dietary_preferences.push(...stored.dietary_preferences);
+          if (Array.isArray(stored.allergies)) merged.allergies.push(...stored.allergies);
+          if (Array.isArray(stored.avoid_ingredients)) merged.avoidIngredients.push(...stored.avoid_ingredients);
+          if (Array.isArray(stored.health_goals)) merged.activeTags.push(...stored.health_goals);
+        }
+      } catch (err) {
+        console.warn('[AnalysisService] Could not load user preferences from DB:', err.message);
+      }
+    }
+
+    // Merge explicitly passed preferences
+    if (explicitPreferences && typeof explicitPreferences === 'object') {
+      if (typeof explicitPreferences.skin_type === 'string' && explicitPreferences.skin_type.trim()) {
+        merged.skin_type = explicitPreferences.skin_type.trim();
+      }
+      if (Array.isArray(explicitPreferences.skin_concerns)) {
+        merged.skin_concerns.push(...explicitPreferences.skin_concerns);
+      }
+      if (Array.isArray(explicitPreferences.sensitivities)) {
+        merged.sensitivities.push(...explicitPreferences.sensitivities);
+      }
+      if (Array.isArray(explicitPreferences.dietary_preferences)) {
+        merged.dietary_preferences.push(...explicitPreferences.dietary_preferences);
+      }
+      if (Array.isArray(explicitPreferences.allergies)) {
+        merged.allergies.push(...explicitPreferences.allergies);
+      }
+      if (Array.isArray(explicitPreferences.activeTags)) {
+        merged.activeTags.push(...explicitPreferences.activeTags);
+      }
+      if (Array.isArray(explicitPreferences.avoidIngredients)) {
+        merged.avoidIngredients.push(...explicitPreferences.avoidIngredients);
+      }
+      if (Array.isArray(explicitPreferences.avoid_ingredients)) {
+        merged.avoidIngredients.push(...explicitPreferences.avoid_ingredients);
+      }
+    }
+
+    // Clean and deduplicate strings
+    const cleanList = (list) => Array.from(new Set(
+      list.filter(x => typeof x === 'string' && x.trim().length > 0).map(x => x.trim())
+    ));
+
+    return {
+      skin_type: merged.skin_type,
+      skin_concerns: cleanList(merged.skin_concerns),
+      sensitivities: cleanList(merged.sensitivities),
+      dietary_preferences: cleanList(merged.dietary_preferences),
+      allergies: cleanList(merged.allergies),
+      activeTags: cleanList(merged.activeTags),
+      avoidIngredients: cleanList(merged.avoidIngredients)
+    };
+  }
+
+  /**
+   * Deterministic matching for exact/alias-based avoidance and allergen checks.
+   * Identifies clear conflicts without relying on LLM guesswork.
+   *
+   * @param {Array} ingredients - Normalized ingredient objects
+   * @param {Object} preferences - Normalized preferences
+   * @param {Array} canonicalMap - Matched canonical records
+   * @returns {Array} List of deterministic match objects
+   */
+  findDeterministicMatches(ingredients, preferences, canonicalMap = new Map()) {
+    const matches = [];
+    const allAvoidRules = [
+      ...preferences.avoidIngredients,
+      ...(preferences.allergies || []),
+      ...preferences.activeTags,
+      ...preferences.sensitivities,
+      ...preferences.dietary_preferences
+    ];
+
+    if (allAvoidRules.length === 0) return matches;
+
+    // Common patterns for sensitivities and dietary quick tags
+    const RULE_PATTERNS = {
+      'fragrance-free': ['fragrance', 'parfum', 'aroma', 'synthetic fragrance'],
+      'fragrance': ['fragrance', 'parfum', 'aroma', 'synthetic fragrance'],
+      'paraben-free': ['methylparaben', 'propylparaben', 'butylparaben', 'ethylparaben', 'paraben'],
+      'parabens': ['methylparaben', 'propylparaben', 'butylparaben', 'ethylparaben', 'paraben'],
+      'sulfate-free': ['sodium lauryl sulfate', 'sodium laureth sulfate', 'sls', 'sles', 'sulfate', 'sulphate'],
+      'alcohol-free': ['alcohol denat', 'ethanol', 'isopropyl alcohol', 'sd alcohol'],
+      'gluten-free': ['wheat', 'wheat flour', 'gluten', 'barley', 'rye'],
+      'milk-free': ['milk', 'milk solids', 'whey', 'casein', 'lactose'],
+      'dairy-free': ['milk', 'milk solids', 'whey', 'casein', 'lactose'],
+      'soy-free': ['soy', 'soya', 'soy lecithin', 'ins 322'],
+      'nut-free': ['peanut', 'almond', 'walnut', 'cashew', 'hazelnut', 'pistachio']
+    };
+
+    for (const rule of allAvoidRules) {
+      const lowerRule = rule.toLowerCase().trim();
+      const targetKeywords = RULE_PATTERNS[lowerRule] || [lowerRule];
+
+      for (const ing of ingredients) {
+        const lowerName = ing.name.toLowerCase();
+        const origName = (ing.originalText || '').toLowerCase();
+        const canonical = canonicalMap.get(lowerName);
+
+        let isMatched = false;
+        let matchedKeyword = '';
+
+        for (const kw of targetKeywords) {
+          if (lowerName.includes(kw) || origName.includes(kw)) {
+            isMatched = true;
+            matchedKeyword = kw;
+            break;
+          }
+          if (canonical && Array.isArray(canonical.aliases)) {
+            if (canonical.aliases.some(a => a.toLowerCase().includes(kw))) {
+              isMatched = true;
+              matchedKeyword = kw;
+              break;
+            }
+          }
+        }
+
+        if (isMatched) {
+          matches.push({
+            ingredient: ing.name,
+            preference: rule,
+            matchedKeyword,
+            reason: `Matches avoidance rule "${rule}" based on ingredient name or alias.`
+          });
+        }
+      }
+    }
+
+    return matches;
+  }
+
+  /**
+   * Performs RAG retrieval for extracted ingredients.
+   * Limits queries to maxIngredients to control latency and avoid token blowup.
+   *
+   * @param {Array} ingredients - Normalized ingredient objects
+   * @param {number} [maxIngredients=15]
+   * @returns {Promise<{ evidenceChunks: Array, canonicalList: Array, validEvidenceMap: Map, evidenceCoverage: Object }>}
+   */
+  async retrieveEvidenceForIngredients(ingredients, maxIngredients = 15) {
+    const targetIngredients = ingredients.slice(0, maxIngredients);
+    const validEvidenceMap = new Map();
+    const canonicalMap = new Map();
+    const canonicalList = [];
+    const evidenceChunks = [];
+    const ingredientCoverage = {};
+
+    for (const ing of targetIngredients) {
+      const query = ing.name;
+      try {
+        const ragResult = await retrievalService.retrieve(query, 3);
+
+        if (ragResult.canonicalIngredient) {
+          const cName = ragResult.canonicalIngredient.canonical_name;
+          if (!canonicalMap.has(cName.toLowerCase())) {
+            canonicalMap.set(cName.toLowerCase(), ragResult.canonicalIngredient);
+            canonicalMap.set(query.toLowerCase(), ragResult.canonicalIngredient);
+            canonicalList.push(ragResult.canonicalIngredient);
+          }
+        }
+
+        const validForThis = [];
+        if (ragResult.results && ragResult.results.length > 0) {
+          for (const res of ragResult.results) {
+            const meta = res.metadata || {};
+            const id = meta.chunkId || res.id || `EVID_${validEvidenceMap.size + 1}`;
+
+            const evidenceItem = {
+              id,
+              text: res.text,
+              score: res.score,
+              metadata: {
+                sourceId: meta.sourceId || 'KS-REG',
+                title: meta.title || 'Regulatory Standard',
+                authority: meta.authority || 'REGULATORY_AUTHORITY',
+                section: meta.section || '',
+                year: meta.year || 2022,
+                url: meta.url || '',
+                chunkId: id
+              }
+            };
+
+            if (!validEvidenceMap.has(id)) {
+              validEvidenceMap.set(id, evidenceItem);
+              evidenceChunks.push(evidenceItem);
+            }
+            validForThis.push(id);
+          }
+        }
+
+        ingredientCoverage[ing.name] = {
+          hasEvidence: validForThis.length > 0,
+          evidenceIds: validForThis,
+          hasCanonical: Boolean(ragResult.canonicalIngredient)
+        };
+
+      } catch (err) {
+        console.warn(`[AnalysisService] RAG retrieval error for "${query}":`, err.message);
+        ingredientCoverage[ing.name] = { hasEvidence: false, evidenceIds: [], hasCanonical: false };
+      }
+    }
+
+    return {
+      evidenceChunks,
+      canonicalList,
+      canonicalMap,
+      validEvidenceMap,
+      ingredientCoverage
+    };
+  }
+
+  /**
+   * Verifies citations returned by Gemini against the actual retrieved evidence set.
+   * Rejects any fabricated evidence IDs or invalid URLs.
+   * Rebuilds citation metadata strictly from backend-stored knowledge source records.
+   *
+   * @param {Object} rawAnalysis - Parsed Gemini response
+   * @param {Map} validEvidenceMap - Ground truth evidence map from retrieval
+   * @param {Object} ingredientCoverage - Coverage per ingredient
+   * @param {Array} deterministicMatches - Backend deterministic preference matches
+   * @param {Object} extraction - Normalized product info
+   * @returns {Object} Verified and structured report object
+   */
+  verifyAndGroundAnalysis(rawAnalysis, validEvidenceMap, ingredientCoverage, deterministicMatches, extraction) {
+    const raw = rawAnalysis || {};
+
+    // 1. Rebuild evidence_citations from validated backend evidence only
+    const verifiedCitations = [];
+    const citedIdSet = new Set();
+
+    if (Array.isArray(raw.evidence_citations)) {
+      for (const cit of raw.evidence_citations) {
+        const id = cit.evidence_id || cit.id;
+        if (id && validEvidenceMap.has(id)) {
+          const realEvidence = validEvidenceMap.get(id);
+          const meta = realEvidence.metadata || {};
+
+          if (!citedIdSet.has(id)) {
+            citedIdSet.add(id);
+            verifiedCitations.push({
+              evidence_id: id,
+              authority: meta.authority,
+              source_name: meta.title,
+              section: meta.section || '',
+              year: meta.year || '',
+              url: meta.url || '',
+              quote: cit.quote || realEvidence.text.substring(0, 200)
+            });
+          }
+        }
+      }
+    }
+
+    // If Gemini didn't populate citations but cited evidenceIds in breakdown, add them
+    const collectFromSection = (list) => {
+      if (!Array.isArray(list)) return;
+      list.forEach(item => {
+        if (Array.isArray(item.evidenceIds)) {
+          item.evidenceIds.forEach(id => {
+            if (id && validEvidenceMap.has(id) && !citedIdSet.has(id)) {
+              citedIdSet.add(id);
+              const realEvidence = validEvidenceMap.get(id);
+              const meta = realEvidence.metadata || {};
+              verifiedCitations.push({
+                evidence_id: id,
+                authority: meta.authority,
+                source_name: meta.title,
+                section: meta.section || '',
+                year: meta.year || '',
+                url: meta.url || '',
+                quote: realEvidence.text.substring(0, 200)
+              });
+            }
+          });
+        }
+      });
+    };
+
+    const breakdown = raw.ingredient_breakdown || {};
+    collectFromSection(breakdown.beneficial);
+    collectFromSection(breakdown.sensitivities_allergens);
+    collectFromSection(breakdown.additives_preservatives);
+    collectFromSection(breakdown.all_ingredients);
+
+    // 2. Filter invalid evidence IDs from all breakdown arrays
+    const cleanEvidenceIds = (ids) => {
+      if (!Array.isArray(ids)) return [];
+      return ids.filter(id => validEvidenceMap.has(id));
+    };
+
+    const cleanCategorySection = (arr, tagField) => {
+      if (!Array.isArray(arr)) return [];
+      return arr.map(item => {
+        const cleanIds = cleanEvidenceIds(item.evidenceIds);
+        return {
+          name: item.name || 'Unknown',
+          [tagField]: item[tagField] || item.function || item.concern || item.purpose || 'Reported on label',
+          evidence_tag: cleanIds.length > 0 ? (item.evidence_tag || 'Evidence Verified') : 'Unverified',
+          evidenceIds: cleanIds
+        };
+      });
+    };
+
+    const cleanedBeneficial = cleanCategorySection(breakdown.beneficial, 'function');
+    const cleanedSensitivities = cleanCategorySection(breakdown.sensitivities_allergens, 'concern');
+    const cleanedAdditives = cleanCategorySection(breakdown.additives_preservatives, 'purpose');
+
+    // 3. Assemble all_ingredients list ensuring all extracted ingredients are present
+    const rawAll = Array.isArray(breakdown.all_ingredients) ? breakdown.all_ingredients : [];
+    const allIngredientsMap = new Map();
+    rawAll.forEach(ing => {
+      if (ing && ing.name) allIngredientsMap.set(ing.name.toLowerCase(), ing);
+    });
+
+    const finalAllIngredients = extraction.ingredients.map(ing => {
+      const lower = ing.name.toLowerCase();
+      const geminiIng = allIngredientsMap.get(lower) || {};
+      const coverage = ingredientCoverage[ing.name] || { hasEvidence: false, evidenceIds: [] };
+
+      const cleanIds = cleanEvidenceIds(geminiIng.evidenceIds || coverage.evidenceIds);
+      const evidenceStatus = cleanIds.length > 0 ? 'SUPPORTED' : 'INSUFFICIENT_EVIDENCE';
+
+      const prefFlags = Array.isArray(geminiIng.preferenceFlags) ? geminiIng.preferenceFlags : [];
+      // Add deterministic matches for this ingredient
+      deterministicMatches.filter(m => m.ingredient.toLowerCase() === lower).forEach(m => {
+        if (!prefFlags.includes(m.preference)) prefFlags.push(m.preference);
+      });
+
+      const uncertainties = Array.isArray(geminiIng.uncertainties) ? [...geminiIng.uncertainties] : [];
+      if (evidenceStatus === 'INSUFFICIENT_EVIDENCE') {
+        uncertainties.push('Insufficient verified evidence in our reference library.');
+      }
+      if (ing.confidence < 70) {
+        uncertainties.push('Label text clarity was low for this item.');
+      }
+
+      return {
+        name: ing.name,
+        originalText: ing.originalText || ing.name,
+        role: geminiIng.role || null,
+        explanation: geminiIng.explanation || (evidenceStatus === 'SUPPORTED' ? 'Identified with verified reference support.' : 'Identified on the product label; limited reference details available.'),
+        benefits: geminiIng.benefits || null,
+        concerns: geminiIng.concerns || null,
+        preference_relation: geminiIng.preference_relation || (prefFlags.length > 0 ? `Matches your preference: ${prefFlags.join(', ')}` : null),
+        evidenceStatus,
+        evidenceIds: cleanIds,
+        preferenceFlags: prefFlags,
+        uncertainties
+      };
+    });
+
+    // 4. Personalized Insights: merge deterministic matches into insights
+    const insights = Array.isArray(raw.personalized_insights) ? [...raw.personalized_insights] : [];
+    const insightPreferences = new Set(insights.map(i => (i.matched_preference || '').toLowerCase()));
+
+    for (const match of deterministicMatches) {
+      if (!insightPreferences.has(match.preference.toLowerCase())) {
+        insights.unshift({
+          type: 'WARNING',
+          matched_preference: match.preference,
+          message: `Ingredient "${match.ingredient}" was detected on label, conflicting with your preference "${match.preference}".`
+        });
+        insightPreferences.add(match.preference.toLowerCase());
+      }
+    }
+
+    // 5. Calculate analysis quality / completeness indicator
+    const ocrScore = extraction.extractionMetadata.extractionConfidenceScore || 75;
+    const supportedCount = finalAllIngredients.filter(i => i.evidenceStatus === 'SUPPORTED').length;
+    const coverageRatio = finalAllIngredients.length > 0 ? (supportedCount / finalAllIngredients.length) : 0;
+    const evidenceScore = Math.round(coverageRatio * 100);
+    const detectionScore = (extraction.product.name ? 10 : 0) + (extraction.product.category !== 'unknown' ? 10 : 0);
+
+    const calculatedConfidence = Math.min(100, Math.max(10, Math.round(
+      (ocrScore * 0.40) + (evidenceScore * 0.40) + (detectionScore)
+    )));
+
+    // 6. Uncertainty declaration (consumer-friendly)
+    let uncertainty = (raw.uncertainty_declaration || '').trim();
+    if (!uncertainty) {
+      const parts = [];
+      if (extraction.extractionMetadata.lowConfidence) {
+        parts.push('Some parts of the product label photo were slightly unclear, which may affect ingredient reading.');
+      }
+      if (supportedCount < finalAllIngredients.length) {
+        parts.push(`${finalAllIngredients.length - supportedCount} ingredients have limited published reference data in our library.`);
+      }
+      uncertainty = parts.join(' ') || 'Based on available published safety guidelines and the product label.';
+    }
+
+    // 7. Personalized Assessment (top-level product suitability verdict)
+    const rawAssess = raw.personalized_assessment || {};
+    const hasConflict = insights.some(i => i.type === 'WARNING') || deterministicMatches.length > 0;
+    const defaultStatus = hasConflict ? 'CAUTION' : 'GENERAL';
+    const personalizedAssessment = {
+      alignment_status: ['ALIGNED', 'CAUTION', 'NOT_RECOMMENDED', 'GENERAL'].includes(rawAssess.alignment_status)
+        ? rawAssess.alignment_status
+        : defaultStatus,
+      headline: rawAssess.headline || (hasConflict
+        ? 'Contains ingredient(s) matching your sensitivity or avoidance preferences'
+        : 'Product overview based on available ingredient evidence'),
+      suitability_explanation: rawAssess.suitability_explanation || raw.summary || 'Review the ingredient breakdown and considerations below to see how this product fits your needs.',
+      key_benefits: Array.isArray(rawAssess.key_benefits) ? rawAssess.key_benefits.slice(0, 4) : [],
+      key_considerations: Array.isArray(rawAssess.key_considerations) ? rawAssess.key_considerations.slice(0, 4) : []
+    };
+
+    return {
+      product_summary: {
+        product_name: extraction.product.name || 'Extracted Product',
+        brand: extraction.product.brand || null,
+        category: extraction.product.category,
+        total_ingredients: extraction.ingredients.length,
+        verification_status: verifiedCitations.length > 0 ? 'LABEL_VERIFIED' : 'PARTIAL_MATCH'
+      },
+      personalized_assessment: personalizedAssessment,
+      confidence_score: calculatedConfidence,
+      analysis_quality_indicator: {
+        score: calculatedConfidence,
+        label: calculatedConfidence >= 80 ? 'High Information Completeness' : calculatedConfidence >= 55 ? 'Moderate Information Completeness' : 'Limited Reference Coverage',
+        description: 'Reflects label readability and reference source coverage, not product safety or medical certainty.'
+      },
+      summary: raw.summary || 'Evidence-grounded product intelligence report based on the product label and published guidelines.',
+      ingredient_breakdown: {
+        beneficial: cleanedBeneficial,
+        sensitivities_allergens: cleanedSensitivities,
+        additives_preservatives: cleanedAdditives,
+        all_ingredients: finalAllIngredients
+      },
+      personalized_insights: insights,
+      evidence_citations: verifiedCitations,
+      uncertainty_declaration: uncertainty,
+      disclaimer: 'PARAKH provides informational product intelligence based on available public guidelines. It is not a medical diagnosis or treatment system.'
+    };
+  }
+
+  /**
+   * Main entry point: Executes Phase 7 AI Analysis pipeline.
+   *
+   * @param {Object} params
+   * @param {Object} params.extraction - Phase 4 extracted product payload
+   * @param {Object} [params.preferences] - User preference overrides
+   * @param {string} [params.userId] - Optional user id to fetch stored preferences
+   * @param {Object} [params.options] - Service options (e.g. gemini client override for tests)
+   * @returns {Promise<Object>} Formatted analysis report and metadata
+   */
+  async runAnalysis(params = {}) {
+    const startTime = Date.now();
+
+    // 1. Normalize and validate input
+    const normalizedExtraction = this.normalizeExtractionInput(params.extraction);
+
+    // 2. Normalize preferences
+    const normalizedPrefs = await this.normalizePreferences(params.preferences, params.userId);
+
+    // 3. RAG Evidence retrieval (Phase 6 integration)
+    const {
+      evidenceChunks,
+      canonicalList,
+      canonicalMap,
+      validEvidenceMap,
+      ingredientCoverage
+    } = await this.retrieveEvidenceForIngredients(normalizedExtraction.ingredients);
+
+    // 4. Deterministic preference matching
+    const deterministicMatches = this.findDeterministicMatches(
+      normalizedExtraction.ingredients,
+      normalizedPrefs,
+      canonicalMap
+    );
+
+    // 5. Build prompt
+    const promptPayload = {
+      systemInstruction: promptBuilderService.buildSystemInstruction(),
+      contents: promptBuilderService.buildUserPrompt({
+        product: normalizedExtraction.product,
+        ingredients: normalizedExtraction.ingredients,
+        canonicalIngredients: canonicalList,
+        evidenceChunks,
+        preferences: normalizedPrefs,
+        deterministicMatches,
+        extractionMetadata: normalizedExtraction.extractionMetadata,
+        auxiliary: {
+          warnings: normalizedExtraction.warnings,
+          claims: normalizedExtraction.claims,
+          allergens: normalizedExtraction.allergens,
+          nutrition: normalizedExtraction.nutrition,
+          usage: normalizedExtraction.usage
+        }
+      })
+    };
+
+    // 6. Invoke Gemini LLM
+    const geminiOptions = params.options || {};
+    const rawAiOutput = await geminiService.generateAnalysis(promptPayload, geminiOptions);
+
+    // 7. Backend citation verification and report grounding
+    const groundedReport = this.verifyAndGroundAnalysis(
+      rawAiOutput,
+      validEvidenceMap,
+      ingredientCoverage,
+      deterministicMatches,
+      normalizedExtraction
+    );
+
+    const executionTimeMs = Date.now() - startTime;
+
+    return {
+      success: true,
+      analysis: groundedReport,
+      metadata: {
+        model: geminiOptions.model || process.env.GEMINI_MODEL || geminiService.defaultModel,
+        evidenceCount: groundedReport.evidence_citations.length,
+        retrievedChunksCount: evidenceChunks.length,
+        analyzedAt: new Date().toISOString(),
+        executionTimeMs
+      }
+    };
+  }
+}
+
+const analysisService = new AnalysisService();
+module.exports = analysisService;

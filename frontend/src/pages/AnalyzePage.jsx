@@ -1,10 +1,11 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
 import Navbar from '../components/common/Navbar'
 import Footer from '../components/common/Footer'
 import Dropzone from '../components/analyze/Dropzone'
 import CameraScanner from '../components/analyze/CameraScanner'
 import { useAnalysis } from '../context/AnalysisContext'
+import { extractProductInfo } from '../services/api'
 
 /**
  * AnalyzePage — Screen S-2
@@ -20,13 +21,24 @@ import { useAnalysis } from '../context/AnalysisContext'
  */
 function AnalyzePage() {
   const navigate = useNavigate()
-  const { setImageInput, uploadedImage, imagePreviewUrl, clearImageInput } = useAnalysis()
+  const location = useLocation()
+  const { setImageInput, uploadedImage, imagePreviewUrl, clearImageInput, setExtractionResult } = useAnalysis()
 
   // Which tab the user is on
-  const [activeTab, setActiveTab] = useState('upload')  // 'upload' | 'camera' | 'paste'
+  const [activeTab, setActiveTab] = useState(location.state?.tab || 'upload')
+
+  // Update tab if location state changes
+  useEffect(() => {
+    if (location.state?.tab) {
+      setActiveTab(location.state.tab)
+    }
+  }, [location.state?.tab])
 
   // Paste tab state (local, not in context because it's text only)
   const [pasteText, setPasteText] = useState('')
+
+  // Loading state for pasted extraction
+  const [isProcessingPaste, setIsProcessingPaste] = useState(false)
 
   // General error shown at the bottom of the card (e.g. "please select an image first")
   const [ctaError, setCtaError] = useState('')
@@ -46,13 +58,12 @@ function AnalyzePage() {
   function handleCameraCapture(file, previewUrl) {
     setCtaError('')
     setImageInput(file, previewUrl)
-    // Switch to upload tab to show the captured image preview in Dropzone style
     setActiveTab('upload')
   }
 
   /* ── Called by CameraScanner "Cancel" button ── */
   function handleCameraCancel() {
-    // Just stay on the camera tab — user can switch manually
+    // Just stay on the camera tab
   }
 
   /* ── Switch tab — also clear any CTA errors ── */
@@ -62,7 +73,7 @@ function AnalyzePage() {
   }
 
   /* ── "Analyze Product" CTA — validate and navigate ── */
-  function handleAnalyze() {
+  async function handleAnalyze() {
     setCtaError('')
 
     if (activeTab === 'upload' || activeTab === 'camera') {
@@ -70,6 +81,8 @@ function AnalyzePage() {
         setCtaError('Please select or capture a product label image first.')
         return
       }
+      navigate('/quality-check')
+      return
     }
 
     if (activeTab === 'paste') {
@@ -77,10 +90,22 @@ function AnalyzePage() {
         setCtaError('Please paste the ingredient list before continuing.')
         return
       }
-    }
 
-    // Navigate to Quality Check — the selected image/text is already in context
-    navigate('/quality-check')
+      setIsProcessingPaste(true)
+      try {
+        const res = await extractProductInfo({ rawText: pasteText.trim() })
+        if (res?.success && res?.data) {
+          setExtractionResult(res.data)
+          navigate('/quality-check', { state: { directExtraction: res.data } })
+        } else {
+          setCtaError('No recognizable ingredients could be extracted. Please check the text and try again.')
+        }
+      } catch (err) {
+        setCtaError('Failed to parse ingredients. Make sure the text contains a valid ingredient list.')
+      } finally {
+        setIsProcessingPaste(false)
+      }
+    }
   }
 
   /* ── Tab definitions ── */
@@ -129,31 +154,31 @@ function AnalyzePage() {
         <div className="w-full max-w-2xl animate-slide-up">
 
           {/* ── Page Header ── */}
-          <div className="text-center space-y-2 mb-8">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-800 text-xs font-semibold uppercase tracking-wide mb-1">
-              <span className="w-2 h-2 rounded-full bg-brand-500 animate-pulse" />
+          <div className="text-center space-y-2 mb-6">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ECFDF5] dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-[#047857] dark:text-[#34D399] text-xs font-semibold uppercase tracking-wide">
+              <span className="w-2 h-2 rounded-full bg-[#10B981]" />
               Step 1 of 3: Choose your product
             </div>
-            <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Analyze a Product</h1>
-            <p className="text-slate-500 text-sm max-w-md mx-auto">
-              Upload a label photo, use your camera, or paste the ingredient list — then let PARAKH do the rest.
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">Analyze a Product</h1>
+            <p className="text-slate-500 dark:text-slate-400 text-sm max-w-md mx-auto">
+              Upload a label photo, use your camera, or paste the ingredient list.
             </p>
           </div>
 
           {/* ── Main Card ── */}
-          <div className="bg-white rounded-3xl shadow-card border border-slate-100 p-6 sm:p-8">
+          <div className="card p-6 sm:p-8">
 
             {/* ── Tab Switcher ── */}
-            <div className="flex justify-center mb-8">
-              <div className="inline-flex bg-slate-100/80 p-1.5 rounded-full border border-slate-200/50 gap-1">
+            <div className="flex justify-center mb-6">
+              <div className="inline-flex bg-slate-100 dark:bg-[#1E293B] p-1 rounded-xl border border-[#E2E8F0] dark:border-[#334155] gap-1">
                 {TABS.map(tab => (
                   <button
                     key={tab.id}
                     onClick={() => handleTabChange(tab.id)}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-semibold transition-all duration-200 ${
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all duration-150 ${
                       activeTab === tab.id
-                        ? 'bg-brand-100 text-brand-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                        ? 'bg-white dark:bg-[#111827] text-[#047857] dark:text-[#34D399] shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     {tab.icon}
@@ -178,6 +203,7 @@ function AnalyzePage() {
               <CameraScanner
                 onCapture={handleCameraCapture}
                 onCancel={handleCameraCancel}
+                onManualEntry={() => setActiveTab('paste')}
               />
             )}
 
@@ -185,7 +211,7 @@ function AnalyzePage() {
             {activeTab === 'paste' && (
               <div className="space-y-4">
                 <label className="block">
-                  <span className="block text-sm font-semibold text-slate-700 mb-1.5">
+                  <span className="block text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1.5">
                     Paste Ingredient List
                   </span>
                   <p className="text-xs text-slate-400 mb-2.5">
@@ -195,8 +221,8 @@ function AnalyzePage() {
                     value={pasteText}
                     onChange={e => { setPasteText(e.target.value); setCtaError('') }}
                     placeholder="e.g. Aqua, Niacinamide, Glycerin, Centella Asiatica Extract, Fragrance, Methylparaben..."
-                    rows={7}
-                    className="w-full rounded-2xl border border-slate-200 p-4 text-sm text-slate-800 placeholder-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-brand-400 focus:border-transparent transition-all"
+                    rows={6}
+                    className="w-full rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1E293B] p-4 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 resize-none focus:outline-none focus:ring-2 focus:ring-[#10B981]"
                   />
                 </label>
 
@@ -226,13 +252,25 @@ function AnalyzePage() {
             {activeTab !== 'camera' && (
               <button
                 onClick={handleAnalyze}
-                disabled={isCtaDisabled}
-                className="mt-6 w-full btn-primary py-3.5 text-sm disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100"
+                disabled={isCtaDisabled || isProcessingPaste}
+                className="mt-6 w-full btn-primary py-3.5 text-sm disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 flex items-center justify-center gap-2"
               >
-                Analyze Product
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                  <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
+                {isProcessingPaste ? (
+                  <>
+                    <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                    </svg>
+                    Extracting Ingredients...
+                  </>
+                ) : (
+                  <>
+                    Analyze Product
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                      <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </>
+                )}
               </button>
             )}
 

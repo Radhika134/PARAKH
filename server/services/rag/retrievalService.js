@@ -1,6 +1,6 @@
 const embeddingService = require('./embeddingService');
 const vectorStoreService = require('./vectorStoreService');
-const Ingredient = require('../../models/Ingredient');
+const { getIngredientByCanonicalName } = require('../ingredientDbService');
 
 class RetrievalService {
   /**
@@ -30,15 +30,15 @@ class RetrievalService {
     // Use threshold 0.60 as per Phase 6 rules
     const vectorResults = await vectorStoreService.search(queryEmbedding, topK, 0.60);
 
-    // 3. Perform Hybrid Enrichment: Lookup canonical ingredient in MongoDB
-    // We normalize the query for DB search (lowercase, trim)
+    // 3. Perform Hybrid Enrichment: Lookup canonical ingredient safely
     const normalizedQuery = query.toLowerCase().trim();
-    const canonicalIngredient = await Ingredient.findOne({
-      $or: [
-        { name: new RegExp(`^${normalizedQuery}$`, 'i') },
-        { aliases: new RegExp(`^${normalizedQuery}$`, 'i') }
-      ]
-    }).lean();
+    let canonicalIngredient = null;
+    try {
+      canonicalIngredient = await getIngredientByCanonicalName(normalizedQuery);
+    } catch (dbErr) {
+      // In degraded mode or disconnected db, canonicalIngredient remains null
+      canonicalIngredient = null;
+    }
 
     return {
       query,
@@ -58,4 +58,5 @@ class RetrievalService {
 }
 
 const retrievalService = new RetrievalService();
+module.exports = retrievalService;
 module.exports = retrievalService;

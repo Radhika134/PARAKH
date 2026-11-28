@@ -1,18 +1,13 @@
 import { Link } from 'react-router-dom'
 
 /**
- * Footer — shared across all PARAKH pages.
- * Layout: Logo + copyright | Nav links | Evidence-Based badge
- * Non-medical disclaimer shown on all pages.
+ * Footer — Original PARAKH branding in a compact, clean single-row desktop layout.
  */
 function Footer() {
   return (
     <footer className="w-full border-t border-slate-200 bg-white mt-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-
-        {/* ── Main Footer Row ── */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-6 text-xs text-slate-500">
-
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           {/* Left: Logo + copyright */}
           <div className="flex items-center gap-3">
             <div className="w-7 h-7 rounded-lg bg-brand-900 flex items-center justify-center text-white font-bold text-sm">
@@ -20,7 +15,7 @@ function Footer() {
             </div>
             <div>
               <span className="font-extrabold text-slate-900 tracking-tight">PARAKH</span>
-              <span className="ml-2 text-slate-400">© 2025 PARAKH. AI-Powered Product Intelligence.</span>
+              <span className="ml-2 text-slate-400">© {new Date().getFullYear()} PARAKH. Informational use only — not medical advice.</span>
             </div>
           </div>
 
@@ -33,16 +28,10 @@ function Footer() {
           </nav>
 
           {/* Right: Evidence-Based badge */}
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand-50 border border-brand-200 text-brand-800 text-xs font-semibold">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-800 text-xs font-semibold">
             <span className="w-2 h-2 rounded-full bg-brand-500" />
             Evidence-Based
           </div>
-        </div>
-
-        {/* ── Legal Disclaimer ── */}
-        <div className="mt-6 pt-5 border-t border-slate-100 text-center text-[11px] text-slate-400 leading-relaxed">
-          ⚕️ PARAKH provides general product information and educational insights only — not medical, dietary, or clinical advice.
-          Always consult a qualified healthcare professional before making decisions based on product ingredient information.
         </div>
       </div>
     </footer>

@@ -15,12 +15,13 @@ import { createContext, useContext, useState } from 'react'
 const AnalysisContext = createContext(null)
 
 export function AnalysisProvider({ children }) {
-  const [uploadedImage,    setUploadedImage]    = useState(null)
-  const [imagePreviewUrl,  setImagePreviewUrl]  = useState(null)
-  const [qualityResult,    setQualityResult]    = useState(null)
-  const [ocrResult,        setOcrResult]        = useState(null)   // Phase 3
+  const [uploadedImage, setUploadedImage] = useState(null)
+  const [imagePreviewUrl, setImagePreviewUrl] = useState(null)
+  const [qualityResult, setQualityResult] = useState(null)
+  const [ocrResult, setOcrResult] = useState(null)   // Phase 3
   const [extractionResult, setExtractionResult] = useState(null)   // Phase 4
-  const [currentReport,    setCurrentReport]    = useState(null)
+  const [currentReport, setCurrentReport] = useState(null)   // Phase 7
+  const [selectedIngredient, setSelectedIngredient] = useState(null)   // Phase 8: ingredient drill-down
 
   /**
    * setImageInput — convenience function that sets both the File and its
@@ -58,6 +59,7 @@ export function AnalysisProvider({ children }) {
     setOcrResult(null)
     setExtractionResult(null)
     setCurrentReport(null)
+    setSelectedIngredient(null)
   }
 
   const value = {
@@ -85,6 +87,10 @@ export function AnalysisProvider({ children }) {
     // Final report (set in Phase 7)
     currentReport,
     setCurrentReport,
+
+    // Ingredient drill-down (Phase 8) — set when user clicks "View Details" on an ingredient
+    selectedIngredient,
+    setSelectedIngredient,
 
     // Full reset
     resetAnalysis,

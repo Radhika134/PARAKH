@@ -1,0 +1,48 @@
+{
+  "testCase1": {
+    "pass": true,
+    "hasBanner": true,
+    "proceedBtnDisabled": true,
+    "screenshot": "C:\\Users\\HP\\.gemini\\antigravity\\brain\\b3fe9cc3-2d8a-434a-97b0-822141eb48ed\\screenshots\\testcase1_front_label.png"
+  },
+  "testCase2": {
+    "pass": true,
+    "details": {
+      "hasAqua": true,
+      "hasGlycerin": true,
+      "hasCeramides": true,
+      "hasC14": true,
+      "hasPhenoxy": true,
+      "categoryFound": true
+    },
+    "screenshot": "C:\\Users\\HP\\.gemini\\antigravity\\brain\\b3fe9cc3-2d8a-434a-97b0-822141eb48ed\\screenshots\\testcase2_back_label_extraction.png"
+  },
+  "testCase3": {
+    "pass": true,
+    "screenshot": "C:\\Users\\HP\\.gemini\\antigravity\\brain\\b3fe9cc3-2d8a-434a-97b0-822141eb48ed\\screenshots\\testcase3_ingredient_review_edited.png"
+  },
+  "testCase5And6": {
+    "pass": true,
+    "details": {
+      "url": "/report/demo",
+      "hasSummary": true,
+      "hasCompleteness": true,
+      "hasDisclaimer": true,
+      "hasSaveBtn": true,
+      "ingredientCardsCount": 34
+    },
+    "screenshot": "C:\\Users\\HP\\.gemini\\antigravity\\brain\\b3fe9cc3-2d8a-434a-97b0-822141eb48ed\\screenshots\\testcase6_transparency_report.png"
+  },
+  "testCase7": {
+    "pass": true,
+    "details": {
+      "hasReport": true,
+      "hasSearch": true
+    },
+    "screenshot": "C:\\Users\\HP\\.gemini\\antigravity\\brain\\b3fe9cc3-2d8a-434a-97b0-822141eb48ed\\screenshots\\testcase7_history_page.png"
+  },
+  "testCase8": {
+    "pass": true,
+    "screenshot": "C:\\Users\\HP\\.gemini\\antigravity\\brain\\b3fe9cc3-2d8a-434a-97b0-822141eb48ed\\screenshots\\testcase8_ingredient_detail.png"
+  }
+}

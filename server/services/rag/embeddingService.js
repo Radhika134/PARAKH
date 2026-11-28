@@ -1,17 +1,17 @@
 let pipeline;
 let env;
 
-// Try to dynamically load @xenova/transformers. If it fails, fallback to deterministic mock embedding for tests.
+// Try to load @xenova/transformers via require (in Node CJS) or dynamic import
 try {
   const transformers = require('@xenova/transformers');
   pipeline = transformers.pipeline;
   env = transformers.env;
-
-  // Optimize for Node.js
-  env.allowLocalModels = false; // Force download from HuggingFace Hub
-  env.useBrowserCache = false;
+  if (env) {
+    env.allowLocalModels = false;
+    env.useBrowserCache = false;
+  }
 } catch (error) {
-  console.warn('⚠️ @xenova/transformers not found. Using fallback mock embeddings for testing.');
+  // ESM or Jest environment — will attempt dynamic import in initialize()
 }
 
 class EmbeddingService {
@@ -28,7 +28,21 @@ class EmbeddingService {
     if (this.isInitializing) return this.initPromise;
 
     if (!pipeline) {
-      // Mock mode
+      try {
+        const transformers = await import('@xenova/transformers');
+        pipeline = transformers.pipeline || transformers.default?.pipeline;
+        env = transformers.env || transformers.default?.env;
+        if (env) {
+          env.allowLocalModels = false;
+          env.useBrowserCache = false;
+        }
+      } catch (dynamicImportErr) {
+        console.warn('⚠️ @xenova/transformers unavailable, using deterministic mock fallback:', dynamicImportErr.message);
+        return;
+      }
+    }
+
+    if (!pipeline) {
       return;
     }
 

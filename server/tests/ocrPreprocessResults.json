@@ -1,0 +1,58 @@
+[
+  {
+    "label": "3000px + normalise only",
+    "confidence": 87,
+    "wordCount": 341,
+    "keywordScore": 10,
+    "textSnippet": "100% SAFE AND DERMATOLOGICALLY TESTED.\nDIRECTIONS: Dot the moisturizer on clean face & neck. Massage\ngently in an upward motion until completely absorbed. Use twice\ndaity for best results. Follow up with SPF during daytime.\n\nCAUTION: Please read the ingredient label carefully before using it\nto check for specific allergy concerns. Always patch test before\nusing. Avoid contact with eyes.\n\nINGREDIEN"
+  },
+  {
+    "label": "3000px PSM=4",
+    "confidence": 87,
+    "wordCount": 341,
+    "keywordScore": 10,
+    "textSnippet": "100% SAFE AND DERMATOLOGICALLY TESTED.\nDIRECTIONS: Dot the moisturizer on clean face & neck. Massage\ngently in an upward motion until completely absorbed. Use twice\ndaity for best results. Follow up with SPF during daytime.\n\nCAUTION: Please read the ingredient label carefully before using it\nto check for specific allergy concerns. Always patch test before\nusing. Avoid contact with eyes.\n\nINGREDIEN"
+  },
+  {
+    "label": "3000px PSM=11",
+    "confidence": 87,
+    "wordCount": 341,
+    "keywordScore": 10,
+    "textSnippet": "100% SAFE AND DERMATOLOGICALLY TESTED.\nDIRECTIONS: Dot the moisturizer on clean face & neck. Massage\ngently in an upward motion until completely absorbed. Use twice\ndaity for best results. Follow up with SPF during daytime.\n\nCAUTION: Please read the ingredient label carefully before using it\nto check for specific allergy concerns. Always patch test before\nusing. Avoid contact with eyes.\n\nINGREDIEN"
+  },
+  {
+    "label": "2400px mild contrast",
+    "confidence": 85,
+    "wordCount": 348,
+    "keywordScore": 10,
+    "textSnippet": "| Nat Suitable for Oily & Acne-Prone Skin\n100% SAFE AND DERMATOLOGICALLY TESTED.\nDIRECTIONS: Dot the moisturizer on clean lace & neck. Massage\ngently in an upward motion until completely absorbed. Use twice\ndaily for best results. Follow up with SPF during daytime.\nCAUTION: Please read the ingredient label carefully befare using it\nto check for specific allergy concerns, Always patch test before\nu"
+  },
+  {
+    "label": "2400px gamma+sharpen",
+    "confidence": 84,
+    "wordCount": 351,
+    "keywordScore": 10,
+    "textSnippet": "| Not Suitable for Oy & Acne-Prone Skin |\n100% SAFE AND DERMATOLOGICALLY TESTED.\nDIRECTIONS: Dot the moisturizer on clean face & neck. Massage\ngently in an upward motion until completely absorbed. Use twice\ndaily for best results. Follow up with SPF during daytime.\nCAUTION: Please read the ingredient label carefully before using it\nto check for specific allergy concerns. Always patch test before\nu"
+  },
+  {
+    "label": "2400px + threshold 150",
+    "confidence": 70,
+    "wordCount": 362,
+    "keywordScore": 3,
+    "textSnippet": "JET PO EEE\n100% SAFE AND DERMATOLOGICALLY TESTED.\nDIRECTIONS: Dol the moisturizer on ciean lace & nec. Massage\ngently in 21 upwa-d mation until completely absorbee. Use twice\ndaly for pest results. Follow up with SPF during daytime\nCAUTION: Please read the ingredient labrl carefully acfare using it\nto check tor specific allergy cancers. Always pate test acfore\nusing. Ave d zentact with eyes\nINGRED"
+  },
+  {
+    "label": "Current (baseline)",
+    "confidence": 59,
+    "wordCount": 335,
+    "keywordScore": 2,
+    "textSnippet": "iNatSuitableforiOilyi&AcnesBroneSkini|\n100% SAFE AND DERMATOLOGICALLY TESTED\nDIRECTIONS: Do he molsturizer on can fe & neck Massage\nerly uprsed maton nti completely bores. Use nice\nGay for best esas. Fllon 0p wih SPF uring aaytime\nCAUTION: Pesse read he ingredions abel carefully brfore ving\n10 check lor specie alorgy concerns. Aways pate fet clare\nusing. Avid conch wit oe\nINGREDIENTS: Agus, Capryt"
+  },
+  {
+    "label": "Native res + threshold",
+    "confidence": 53,
+    "wordCount": 278,
+    "keywordScore": 0,
+    "textSnippet": "TOD SAFE AND DERMATOLOGICALLY TESTED.\nRECTION: 30 ts an a ose\nBTTer Sent Fest Fal ut sors SPF hig cane\nFrere Sat osbebuiat\nChen eve nT 68 Cot Abs ot est\nShr dtu Ot re Cape soto, Ents\nLT hase Etsy a Peis\nen Corte orl Bop Sp oe\nCrmericon 6c 3 nao dl 7535 At os\nios ee oars oo hi Son 5,\nTomine Eyvo Fare) od tos een ibn ind\nAR fy\nEten fo V3 rare em tort. Chin\nom 5: ou 4 gut ol Bose Fos Et\nSeo gs Sor oe"
+  }
+]

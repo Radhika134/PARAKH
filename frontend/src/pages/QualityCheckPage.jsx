@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
 import Navbar from '../components/common/Navbar'
 import Footer from '../components/common/Footer'
 import ReticleOverlay from '../components/common/ReticleOverlay'
@@ -26,6 +26,7 @@ import { checkImageQuality, extractOcrText, extractProductInfo } from '../servic
 const SCREEN = {
   CHECKING_QUALITY: 'checking_quality',
   QUALITY_FAILED:   'quality_failed',
+  QUALITY_WARNING:  'quality_warning',
   QUALITY_PASSED:   'quality_passed',
   RUNNING_OCR:      'running_ocr',
   OCR_DONE:         'ocr_done',
@@ -33,21 +34,42 @@ const SCREEN = {
 }
 
 // ── Reusable quality check row ────────────────────────────────────────────────
-function CheckRow({ label, detail, passed, failMessage }) {
+function CheckRow({ label, detail, passed, status, failMessage }) {
+  const isWarning = status === 'WARNING';
+  const isFailed  = status === 'FAILED' || (!passed && !isWarning);
+  const isPassed  = status === 'PASSED' || (passed && !isWarning);
+
+  let rowBg = 'bg-emerald-50/50 border-emerald-100';
+  let iconBg = 'bg-emerald-100 text-emerald-700';
+  let badgeStyle = 'bg-emerald-100 text-emerald-800';
+  let badgeLabel = 'Passed';
+
+  if (isWarning) {
+    rowBg = 'bg-amber-50/50 border-amber-200';
+    iconBg = 'bg-amber-100 text-amber-800';
+    badgeStyle = 'bg-amber-100 text-amber-800 border border-amber-300';
+    badgeLabel = 'Advisory';
+  } else if (isFailed) {
+    rowBg = 'bg-red-50/50 border-red-100';
+    iconBg = 'bg-red-100 text-red-600';
+    badgeStyle = 'bg-red-100 text-red-700';
+    badgeLabel = 'Failed';
+  }
+
   return (
-    <div className={`flex items-start gap-4 p-4 rounded-2xl border transition-all ${
-      passed
-        ? 'bg-emerald-50/50 border-emerald-100'
-        : 'bg-red-50/50 border-red-100'
-    }`}>
-      <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-        passed ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'
-      }`}>
-        {passed ? (
+    <div className={`flex items-start gap-4 p-4 rounded-2xl border transition-all ${rowBg}`}>
+      <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${iconBg}`}>
+        {isPassed && (
           <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
             <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-        ) : (
+        )}
+        {isWarning && (
+          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+            <path d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+        {isFailed && (
           <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
             <path d="M6 18L18 6M6 6l12 12" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -56,14 +78,14 @@ function CheckRow({ label, detail, passed, failMessage }) {
       <div className="flex-1 min-w-0">
         <p className="text-sm font-semibold text-slate-800">{label}</p>
         <p className="text-xs text-slate-500 mt-0.5">{detail}</p>
-        {!passed && failMessage && (
-          <p className="text-xs font-medium text-red-600 mt-1.5 leading-relaxed">{failMessage}</p>
+        {(isFailed || isWarning) && failMessage && (
+          <p className={`text-xs font-medium mt-1.5 leading-relaxed ${isWarning ? 'text-amber-800' : 'text-red-600'}`}>
+            {failMessage}
+          </p>
         )}
       </div>
-      <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 self-start mt-0.5 ${
-        passed ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'
-      }`}>
-        {passed ? 'Passed' : 'Failed'}
+      <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 self-start mt-0.5 ${badgeStyle}`}>
+        {badgeLabel}
       </span>
     </div>
   )
@@ -88,6 +110,9 @@ function LoadingSpinner({ label, sub }) {
 // ── Main page ─────────────────────────────────────────────────────────────────
 function QualityCheckPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const directExtraction = location.state?.directExtraction
+
   const { uploadedImage, imagePreviewUrl, setQualityResult, setOcrResult, setExtractionResult } = useAnalysis()
 
   const [screen, setScreen]         = useState(SCREEN.CHECKING_QUALITY)
@@ -98,8 +123,22 @@ function QualityCheckPage() {
   const [errorMsg, setErrorMsg]     = useState('')
   const [ocrError, setOcrError]     = useState('')  // error shown on quality-passed screen
 
-  // ── On mount: redirect if no image, otherwise run quality check ────────────
+  // ── On mount: check for direct extraction or redirect if no image ────────────
   useEffect(() => {
+    if (directExtraction) {
+      setScreen(SCREEN.OCR_DONE)
+      setOcrData({
+        success: true,
+        rawText: directExtraction.rawText || '',
+        wordCount: (directExtraction.rawText || '').split(/\s+/).filter(Boolean).length,
+        charCount: (directExtraction.rawText || '').length,
+        avgConfidence: directExtraction.extractionMetadata?.ocrConfidence || 100
+      })
+      setExtractionData(directExtraction)
+      setExtractionResult(directExtraction)
+      return
+    }
+
     if (!uploadedImage) {
       navigate('/analyze', { replace: true })
       return
@@ -121,7 +160,13 @@ function QualityCheckPage() {
       setQualityData(result)
       setQualityResult(result)
 
-      setScreen(result.passed ? SCREEN.QUALITY_PASSED : SCREEN.QUALITY_FAILED)
+      if (result.overallStatus === 'WARNING' || result.hasWarning) {
+        setScreen(SCREEN.QUALITY_WARNING)
+      } else if (result.passed) {
+        setScreen(SCREEN.QUALITY_PASSED)
+      } else {
+        setScreen(SCREEN.QUALITY_FAILED)
+      }
     } catch (err) {
       console.error('[QualityCheckPage] quality check error:', err)
       setErrorMsg(friendlyNetworkError(err))
@@ -187,8 +232,9 @@ function QualityCheckPage() {
         id:          'clarity',
         label:       'Image Clarity',
         passed:      m.textClarity?.passed ?? false,
+        status:      m.textClarity?.status || (m.textClarity?.passed ? 'PASSED' : 'FAILED'),
         detail:      m.textClarity?.laplacianScore != null
-          ? `Sharpness score: ${m.textClarity.laplacianScore.toFixed(1)} (min: 100)`
+          ? `Sharpness score: ${m.textClarity.laplacianScore.toFixed(1)} (min: 80)`
           : 'Sharpness check',
         failMessage: m.textClarity?.message,
       },
@@ -196,6 +242,7 @@ function QualityCheckPage() {
         id:          'lighting',
         label:       'Lighting & Contrast',
         passed:      m.lightingContrast?.passed ?? false,
+        status:      m.lightingContrast?.status || (m.lightingContrast?.passed ? 'PASSED' : 'FAILED'),
         detail:      m.lightingContrast?.meanBrightness != null
           ? `Brightness: ${m.lightingContrast.meanBrightness} · Contrast: ${m.lightingContrast.stdDev}`
           : 'Brightness check',
@@ -205,6 +252,7 @@ function QualityCheckPage() {
         id:          'framing',
         label:       'Image Size & Framing',
         passed:      m.labelFraming?.passed ?? false,
+        status:      m.labelFraming?.status || (m.labelFraming?.passed ? 'PASSED' : 'FAILED'),
         detail:      m.labelFraming?.width != null
           ? `Image: ${m.labelFraming.width}×${m.labelFraming.height}px`
           : 'Dimension check',
@@ -221,6 +269,7 @@ function QualityCheckPage() {
     const chips = {
       [SCREEN.CHECKING_QUALITY]: { label: 'ANALYZING…',     color: 'bg-amber-700/90',  pulse: true  },
       [SCREEN.QUALITY_FAILED]:   { label: 'QUALITY ISSUES', color: 'bg-red-700/90',    pulse: false },
+      [SCREEN.QUALITY_WARNING]:  { label: 'QUALITY ADVISORY', color: 'bg-amber-700/90',  pulse: false },
       [SCREEN.QUALITY_PASSED]:   { label: 'LABEL DETECTED', color: 'bg-brand-900/90',  pulse: true  },
       [SCREEN.RUNNING_OCR]:      { label: 'READING TEXT…',  color: 'bg-brand-700/90',  pulse: true  },
       [SCREEN.OCR_DONE]:         { label: 'TEXT EXTRACTED', color: 'bg-brand-900/90',  pulse: false },
@@ -277,14 +326,31 @@ function QualityCheckPage() {
           <p className="text-slate-500 text-sm mt-1.5">
             {screen === SCREEN.CHECKING_QUALITY && 'Evaluating sharpness, lighting, and label visibility…'}
             {screen === SCREEN.QUALITY_FAILED   && 'Your image has issues that may affect accuracy. See details below.'}
-            {screen === SCREEN.QUALITY_PASSED   && 'All quality checks passed. Click "Extract Text" to run OCR.'}
-            {screen === SCREEN.RUNNING_OCR      && 'Tesseract.js is reading the label text. Please wait…'}
-            {screen === SCREEN.OCR_DONE         && (ocrData?.success ? 'Text extracted. Review it below, then proceed.' : 'OCR could not find readable text. Try a clearer image.')}
-            {screen === SCREEN.ERROR            && 'A backend error occurred. Make sure the server is running.'}
+            {screen === SCREEN.QUALITY_PASSED   && 'All quality checks passed. Click "Extract Text" to read your product label.'}
+            {screen === SCREEN.RUNNING_OCR      && 'Reading your product label. Please wait…'}
+            {screen === SCREEN.OCR_DONE         && (ocrData?.success ? 'Label text read successfully. Review the ingredients below, then proceed.' : 'Could not find readable text. Try a clearer image or enter ingredients manually.')}
+            {screen === SCREEN.ERROR            && 'Could not reach the server. Please check your connection and try again.'}
           </p>
         </div>
 
-        {/* Two-column layout */}
+        {/* Full-width Ingredient Review when extraction is ready (no 50/50 split) */}
+        {screen === SCREEN.OCR_DONE && extractionData ? (
+          <ExtractedInfoView
+            data={extractionData}
+            imagePreviewUrl={previewUrl}
+            qualityData={qualityData}
+            onProceed={(updated) => {
+              if (updated) {
+                setExtractionData(updated)
+                setExtractionResult(updated)
+              }
+              navigate('/analyzing')
+            }}
+            onStartOver={() => navigate('/analyze')}
+            onManualEntry={() => navigate('/analyze', { state: { tab: 'paste' } })}
+          />
+        ) : (
+        /* Two-column layout for quality audit & reading stage */
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
 
           {/* ── Left: Image Preview ── */}
@@ -359,7 +425,7 @@ function QualityCheckPage() {
                   </div>
                   <div>
                     <p className="font-bold text-sm text-red-900">Quality Score: {qualityData.qualityScore}% — Issues Detected</p>
-                    <p className="text-xs text-red-700 mt-0.5">Retake the photo to improve accuracy.</p>
+                    <p className="text-xs text-red-700 mt-0.5">Image quality is low. You can retake the photo, try OCR anyway, or type ingredients manually.</p>
                   </div>
                 </div>
 
@@ -369,12 +435,77 @@ function QualityCheckPage() {
                   {checkRows.map(r => <CheckRow key={r.id} {...r} />)}
                 </div>
 
-                <div className="flex gap-3 pt-1">
-                  <Link to="/analyze" className="btn-primary text-sm py-3 flex-1 text-center">
-                    ← Retake Photo
-                  </Link>
-                  <button onClick={doQualityCheck} className="btn-secondary text-sm py-3 flex-1">
-                    Re-check This Image
+                <div className="flex flex-col gap-2 pt-1">
+                  <div className="flex gap-3">
+                    <Link to="/analyze" className="btn-primary text-sm py-3 flex-1 text-center">
+                      ← Retake Photo
+                    </Link>
+                    <button onClick={doOcr} className="btn-secondary text-sm py-3 flex-1">
+                      Attempt OCR Anyway
+                    </button>
+                  </div>
+                  <button
+                    onClick={() => navigate('/analyze', { state: { tab: 'paste' } })}
+                    className="w-full py-2.5 px-4 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl border border-brand-200 transition-colors flex items-center justify-center gap-2"
+                  >
+                    <span>✍️</span> Type or Paste Ingredients Manually
+                  </button>
+                </div>
+                <p className="disclaimer-banner">⚕️ PARAKH provides general product information only — not medical advice.</p>
+              </div>
+            )}
+
+            {/* ── QUALITY WARNING ── */}
+            {screen === SCREEN.QUALITY_WARNING && qualityData && (
+              <div className="bg-white rounded-3xl border border-amber-200 shadow-card p-6 space-y-5">
+                {/* Overall badge */}
+                <div className="flex items-center gap-3 p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                  <div className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-amber-500 text-white">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                      <path d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </div>
+                  <div>
+                    <p className="font-bold text-sm text-amber-900">Quality Score: {qualityData.qualityScore}% — Minor Quality Warning</p>
+                    <p className="text-xs text-amber-700 mt-0.5">Image quality is acceptable for OCR, but minor issues were detected. You may proceed or adjust.</p>
+                  </div>
+                </div>
+
+                {/* Checklist */}
+                <div className="space-y-2.5">
+                  <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Quality Checklist</p>
+                  {checkRows.map(r => <CheckRow key={r.id} {...r} />)}
+                </div>
+
+                {/* Suggestions if any */}
+                {qualityData.suggestions && qualityData.suggestions.length > 0 && (
+                  <div className="p-3 bg-amber-50/50 rounded-xl border border-amber-200/60 text-xs text-amber-800 space-y-1">
+                    <p className="font-semibold text-amber-900">Suggestions:</p>
+                    <ul className="list-disc pl-4 space-y-0.5">
+                      {qualityData.suggestions.map((s, idx) => (
+                        <li key={idx}>{s}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-2 pt-1">
+                  <div className="flex gap-3">
+                    <Link to="/analyze" className="btn-secondary text-sm py-3 flex-1 text-center">
+                      ← Retake Photo
+                    </Link>
+                    <button onClick={doOcr} className="btn-primary text-sm py-3 flex-1">
+                      Extract Text
+                      <svg className="w-4 h-4 inline-block ml-1" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                        <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                  </div>
+                  <button
+                    onClick={() => navigate('/analyze', { state: { tab: 'paste' } })}
+                    className="w-full py-2.5 px-4 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl border border-brand-200 transition-colors flex items-center justify-center gap-2"
+                  >
+                    <span>✍️</span> Type or Paste Ingredients Manually
                   </button>
                 </div>
                 <p className="disclaimer-banner">⚕️ PARAKH provides general product information only — not medical advice.</p>
@@ -430,8 +561,8 @@ function QualityCheckPage() {
             {screen === SCREEN.RUNNING_OCR && (
               <div className="bg-white rounded-3xl border border-slate-100 shadow-card p-6">
                 <LoadingSpinner
-                  label="Extracting text with Tesseract.js…"
-                  sub="First run may take 10–20 seconds"
+                  label="Reading your product label…"
+                  sub="Identifying product details and ingredients"
                 />
               </div>
             )}
@@ -442,8 +573,15 @@ function QualityCheckPage() {
                 {extractionData ? (
                   <ExtractedInfoView
                     data={extractionData}
-                    onProceed={() => navigate('/analyzing')}
+                    onProceed={(updated) => {
+                      if (updated) {
+                        setExtractionData(updated)
+                        setExtractionResult(updated)
+                      }
+                      navigate('/analyzing')
+                    }}
                     onStartOver={() => navigate('/analyze')}
+                    onManualEntry={() => navigate('/analyze', { state: { tab: 'paste' } })}
                   />
                 ) : (
                   <div className="bg-white rounded-3xl border border-slate-100 shadow-card p-6 space-y-5">
@@ -491,21 +629,31 @@ function QualityCheckPage() {
                     )}
 
                     {/* Actions */}
-                    <div className="flex gap-3 pt-1">
-                      <Link to="/analyze" className="btn-secondary text-sm py-3 flex-1 text-center">← Start Over</Link>
-                      {ocrData.success ? (
+                    <div className="flex flex-col gap-2 pt-1">
+                      <div className="flex gap-3">
+                        <Link to="/analyze" className="btn-secondary text-sm py-3 flex-1 text-center">← Start Over</Link>
+                        {ocrData.success ? (
+                          <button
+                            onClick={() => navigate('/analyzing')}
+                            className="btn-primary text-sm py-3 flex-1"
+                          >
+                            Proceed to Analysis
+                            <svg className="w-4 h-4 ml-2" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                              <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </button>
+                        ) : (
+                          <button onClick={doOcr} className="btn-primary text-sm py-3 flex-1">
+                            Try OCR Again
+                          </button>
+                        )}
+                      </div>
+                      {!ocrData.success && (
                         <button
-                          onClick={() => navigate('/analyzing')}
-                          className="btn-primary text-sm py-3 flex-1"
+                          onClick={() => navigate('/analyze', { state: { tab: 'paste' } })}
+                          className="w-full py-2.5 px-3 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl border border-brand-200 transition-colors"
                         >
-                          Proceed to Analysis
-                          <svg className="w-4 h-4 ml-2" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                            <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
-                        </button>
-                      ) : (
-                        <button onClick={doOcr} className="btn-ghost text-sm py-3 flex-1">
-                          Try OCR Again
+                          ✍️ Type Ingredients Manually
                         </button>
                       )}
                     </div>
@@ -517,6 +665,7 @@ function QualityCheckPage() {
 
           </div>
         </div>
+        )}
       </main>
 
       <Footer />

@@ -12,6 +12,8 @@
 const { runQualityAudit } = require('../services/qualityService');
 const { extractText }     = require('../services/ocrService');
 const { extractProductAndIngredients } = require('../services/extractionService');
+const analysisService     = require('../services/ai/analysisService');
+const analysisVerificationService = require('../services/ai/analysisVerificationService');
 
 /**
  * postQualityCheck
@@ -124,5 +126,61 @@ async function postExtract(req, res) {
   }
 }
 
-module.exports = { postQualityCheck, postOcr, postExtract };
+/**
+ * postAiAnalysis
+ *
+ * POST /api/v1/analyze/ai-analysis
+ * Accepts: application/json — body: { extraction: {...}, preferences: {...}, userId: "..." }
+ *
+ * Executes Phase 7 AI Analysis:
+ *   Extraction + Canonical DB + RAG Retrieval + Preferences -> Gemini -> Verified JSON Report.
+ */
+async function postAiAnalysis(req, res) {
+  try {
+    const { extraction, preferences, userId } = req.body;
+
+    if (!extraction) {
+      return res.status(400).json({
+        error: true,
+        code: 'ERR_MISSING_PAYLOAD',
+        message: 'Extraction payload is required for AI analysis.',
+        suggestion: 'Please provide extraction result containing product information and ingredient list.'
+      });
+    }
+
+    const result = await analysisService.runAnalysis({
+      extraction,
+      preferences,
+      userId: userId || req.ownerId || req.sessionId
+    });
+
+    // Register authentic verified analysis with server-issued credentials
+    const verification = analysisVerificationService.registerVerifiedAnalysis({
+      analysis: result.analysis,
+      sessionId: req.ownerId || req.sessionId
+    });
+
+    return res.status(200).json({
+      ...result,
+      analysis_id: verification.analysis_id,
+      verification_token: verification.verification_token
+    });
+
+  } catch (err) {
+    console.error('[analyzeController] AI analysis error:', err.message);
+
+    const statusCode = err.statusCode || (err.code === 'ERR_GEMINI_NOT_CONFIGURED' ? 503 : 500);
+
+    return res.status(statusCode).json({
+      error: true,
+      code: err.code || 'ERR_AI_ANALYSIS_FAILED',
+      message: err.message || 'An error occurred during AI analysis.',
+      suggestion: err.code === 'ERR_GEMINI_NOT_CONFIGURED'
+        ? 'Please configure a valid GEMINI_API_KEY in the server environment.'
+        : 'Please verify the extraction data and try again.'
+    });
+  }
+}
+
+module.exports = { postQualityCheck, postOcr, postExtract, postAiAnalysis };
 

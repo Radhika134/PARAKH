@@ -27,7 +27,7 @@ const CAM_STATE = {
  *   onCapture(file, previewUrl) — called with the captured image as a File + blob URL
  *   onCancel()                  — called when user cancels/closes the camera
  */
-function CameraScanner({ onCapture, onCancel }) {
+function CameraScanner({ onCapture, onCancel, onManualEntry }) {
   const [camState, setCamState] = useState(CAM_STATE.IDLE)
   const [errorMsg, setErrorMsg] = useState('')
   const [capturedUrl, setCapturedUrl] = useState(null)   // blob URL of the still image
@@ -378,19 +378,29 @@ function CameraScanner({ onCapture, onCancel }) {
           </div>
 
           {/* Actions */}
-          <div className="flex items-center gap-3 w-full max-w-xs">
-            <button
-              onClick={handleCancel}
-              className="flex-1 btn-secondary text-sm py-2.5"
-            >
-              Use Upload Instead
-            </button>
-            <button
-              onClick={startCamera}
-              className="flex-1 btn-primary text-sm py-2.5"
-            >
-              Try Again
-            </button>
+          <div className="flex flex-col gap-2 w-full max-w-xs">
+            <div className="flex items-center gap-3 w-full">
+              <button
+                onClick={handleCancel}
+                className="flex-1 btn-secondary text-sm py-2.5"
+              >
+                Use Upload Instead
+              </button>
+              <button
+                onClick={startCamera}
+                className="flex-1 btn-primary text-sm py-2.5"
+              >
+                Try Again
+              </button>
+            </div>
+            {onManualEntry && (
+              <button
+                onClick={onManualEntry}
+                className="w-full py-2 px-3 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl border border-brand-200 transition-colors"
+              >
+                ✍️ Type Ingredients Manually
+              </button>
+            )}
           </div>
         </div>
       </div>

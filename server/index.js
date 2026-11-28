@@ -2,6 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors    = require('cors');
 const connectDB = require('./config/db');
+const { sessionMiddleware } = require('./middleware/sessionMiddleware');
 
 const app  = express();
 const PORT = process.env.PORT || 5001;
@@ -10,8 +11,12 @@ const PORT = process.env.PORT || 5001;
 connectDB();
 
 // ── Middleware ──────────────────────────────────────────────────────────────────
-app.use(cors({ origin: 'http://localhost:5173' }));
+const allowedOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+if (process.env.CLIENT_URL) allowedOrigins.push(process.env.CLIENT_URL);
+
+app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json());
+app.use(sessionMiddleware);
 
 // ── Routes ──────────────────────────────────────────────────────────────────────
 
@@ -34,6 +39,17 @@ app.use('/api/v1/products',          productRouter);
 app.use('/api/v1/ingredients',       ingredientRouter);
 app.use('/api/v1/knowledge-sources', knowledgeSourceRouter);
 app.use('/api/v1/rag',               ragRoutes);
+
+// Phase 8 & 10: Auth, Preferences, Report Persistence & History routes
+const authRouter        = require('./routes/auth');
+const preferencesRouter = require('./routes/preferences');
+const reportRouter      = require('./routes/report');
+const historyRouter     = require('./routes/history');
+
+app.use('/api/v1/auth',        authRouter);
+app.use('/api/v1/preferences', preferencesRouter);
+app.use('/api/v1/reports',     reportRouter);
+app.use('/api/v1/history',     historyRouter);
 
 
 // ── Global error handler ────────────────────────────────────────────────────────

@@ -1,0 +1,15 @@
+{
+  "name": "parakh-root",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PARAKH — AI Powered Product Intelligence Platform",
+  "scripts": {
+    "dev": "node -e \"const { spawn } = require('child_process'); const s = spawn('npm', ['run', 'dev'], { cwd: 'server', stdio: 'inherit', shell: true }); const f = spawn('npm', ['run', 'dev'], { cwd: 'frontend', stdio: 'inherit', shell: true }); process.on('SIGINT', () => { s.kill(); f.kill(); process.exit(); });\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "start": "npm --prefix server start",
+    "build": "npm --prefix frontend run build",
+    "test": "npm --prefix server test",
+    "test:all": "npm --prefix server run test:all"
+  }
+}

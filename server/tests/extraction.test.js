@@ -226,6 +226,97 @@ runTest('Ambiguous / Low-Confidence OCR Result', () => {
   assert.ok(result.extractionMetadata.extractionConfidenceScore < 70);
 });
 
+// -----------------------------------------------------------------
+// Scenario 8: User Screenshot Failure Case — Front Label Marketing Text
+// -----------------------------------------------------------------
+runTest('User Screenshot Failure Case: Front Label Marketing Text Must NOT Yield Ingredients', () => {
+  // Exact artifacts reported from user screenshot
+  const ocrInput = {
+    rawText: `
+      Ss Cee Ecac Ect Aace Rrl...
+      IIy O
+      Ceramides/& Hyaluronic Barrierrepair
+      A \\"ur
+      Probiotics Grice Water...
+      50 ml / 1.7 fl. oz.
+    `,
+    avgConfidence: 35,
+    lowConfidence: true
+  };
+
+  const result = extractProductAndIngredients(ocrInput);
+
+  // Must detect that NO valid ingredient list is present on the front label
+  assert.strictEqual(result.ingredients.length, 0, 'Must extract 0 ingredients from front-label marketing noise');
+  assert.strictEqual(result.extractionMetadata.ingredientsDetected, false, 'ingredientsDetected must be false');
+  assert.strictEqual(result.extractionMetadata.ingredientsStatus, 'ingredients_not_detected');
+  assert.ok(result.extractionMetadata.uncertainties.some(u => u.includes('No ingredient list') || u.includes('front product display')), 'Must explain front label issue');
+
+  // Verify none of the corrupted strings are present
+  const names = result.ingredients.map(i => i.name.toLowerCase());
+  assert.ok(!names.includes('iiy o'));
+  assert.ok(!names.some(n => n.includes('barrierrepair')));
+  assert.ok(!names.some(n => n.includes('grice water')));
+});
+
+// -----------------------------------------------------------------
+// Scenario 9: Skincare with Unseeded but Plausible INCI Names
+// -----------------------------------------------------------------
+runTest('Unfamiliar but Plausible INCI Names Marked as Unverified (Not Rejected)', () => {
+  const ocrInput = {
+    rawText: `
+      CeraPure Barrier Cream
+      Ingredients: Aqua, Glycerin, Oryza Sativa (Rice) Bran Water, Ceramide NP, Madecassoside, Polyquaternium-51.
+      Directions: Apply evenly to face.
+    `,
+    avgConfidence: 85,
+    lowConfidence: false
+  };
+
+  const result = extractProductAndIngredients(ocrInput);
+
+  assert.strictEqual(result.extractionMetadata.ingredientsDetected, true);
+  assert.ok(result.ingredients.length >= 5, `Expected >= 5 ingredients, got ${result.ingredients.length}`);
+
+  // Aqua & Glycerin are common/canonical -> 'verified'
+  const aqua = result.ingredients.find(i => i.name.toLowerCase() === 'aqua');
+  assert.ok(aqua && aqua.status === 'verified', 'Aqua should be verified');
+
+  // Madecassoside / Polyquaternium-51 are plausible INCI -> 'verified' or 'unverified'
+  const madecassoside = result.ingredients.find(i => i.name.toLowerCase().includes('madecassoside'));
+  assert.ok(madecassoside, 'Madecassoside should be extracted');
+  assert.ok(['verified', 'unverified'].includes(madecassoside.status), 'Plausible INCI should be verified or unverified');
+});
+
+// -----------------------------------------------------------------
+// Scenario 10: Mixed Ingredient List with Stray OCR Fragment Rejection
+// -----------------------------------------------------------------
+runTest('Mixed Ingredient List Rejects Stray OCR Artifacts While Keeping Valid Ingredients', () => {
+  const ocrInput = {
+    rawText: `
+      Ingredients: Aqua, Glycerin, IIy O, Niacinamide, A \\"ur, Phenoxyethanol.
+      Batch No: 9923
+    `,
+    avgConfidence: 78,
+    lowConfidence: false
+  };
+
+  const result = extractProductAndIngredients(ocrInput);
+
+  assert.strictEqual(result.extractionMetadata.ingredientsDetected, true);
+  // Valid ingredients: Aqua, Glycerin, Niacinamide, Phenoxyethanol (4 items)
+  // Stray artifacts "IIy O" and "A \"ur" must be rejected
+  const names = result.ingredients.map(i => i.name.toLowerCase());
+  assert.ok(!names.includes('iiy o'), 'IIy O must be rejected');
+  assert.ok(!names.some(n => n.includes('ur')), 'A "ur must be rejected');
+  assert.ok(names.includes('aqua'), 'Aqua must be preserved');
+  assert.ok(names.includes('glycerin'), 'Glycerin must be preserved');
+  assert.ok(names.includes('niacinamide'), 'Niacinamide must be preserved');
+  assert.ok(names.includes('phenoxyethanol'), 'Phenoxyethanol must be preserved');
+  assert.strictEqual(result.ingredients.length, 4, `Expected exactly 4 valid ingredients, got ${result.ingredients.length}`);
+  assert.ok(result.extractionMetadata.ingredientsRejectedCount >= 2, 'Should record 2 rejected tokens');
+});
+
 console.log(`\n====================================================`);
 console.log(`   TEST RESULTS: ${passedTests} / ${totalTests} SCENARIOS PASSED`);
 console.log(`====================================================\n`);

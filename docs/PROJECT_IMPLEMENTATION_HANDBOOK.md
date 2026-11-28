@@ -436,47 +436,71 @@ PARAKH/
 
 ---
 
-### Phase 7 — AI Analysis + Personalization
-- **Phase Objective:** Integrate Google Gemini API, build prompt template, and execute integrated personalization analysis.
+### Phase 7 — AI Analysis + Personalization (COMPLETED ✅)
+- **Phase Objective:** Integrate Google Gemini API (`@google/genai`), construct grounded prompt templates, and execute integrated personalization analysis with backend citation verification.
 - **Prerequisites / Dependencies:** Phase 4, Phase 6.
-- **Exact Development Tasks:**
-  1. Build `AIAnalysisService` (`ai_analysis_service.py`) using `google-genai` client.
-  2. Construct single-stage LLM prompt template accepting Extracted Product Info + RAG Evidence + User Preferences.
-  3. Enforce strict JSON output mode (`response_mime_type="application/json"`) validated against `AI_ANALYSIS_SPEC.md` Pydantic schema.
-  4. Create `POST /api/v1/analyze/run` endpoint in `endpoints/analyze.py`.
-- **Relevant Files to Create/Modify:**
-  - `backend/app/services/ai_analysis_service.py`
-  - `backend/app/schemas/report.py`
-  - `backend/app/api/v1/endpoints/analyze.py`
-- **APIs / Data Flow Involved:** `POST /api/v1/analyze/run` -> Structured `TransparencyReport` JSON payload.
+- **Completed Implementation Tasks:**
+  1. Built `geminiService.js` using `@google/genai` (v3.3.0) with timeout guards and JSON mode.
+  2. Built `promptBuilderService.js` for grounded system instruction and 5-section evidence tagging.
+  3. Built `analysisService.js` orchestrating normalization, RAG retrieval, deterministic preference matching, LLM invocation, citation verification, and explainable confidence scoring.
+  4. Added `POST /api/v1/analyze/ai-analysis` endpoint in `server/controllers/analyzeController.js` and `server/routes/analyze.js`.
+  5. Updated frontend `AnalyzingPage.jsx` to execute real pipeline stages with error handling.
+  6. Created test suite `server/tests/aiAnalysis.test.js` (35 unit/integration tests passing).
+- **Relevant Files Created/Modified:**
+  - `server/services/ai/geminiService.js`
+  - `server/services/ai/promptBuilderService.js`
+  - `server/services/ai/analysisService.js`
+  - `server/controllers/analyzeController.js`
+  - `server/routes/analyze.js`
+  - `server/tests/aiAnalysis.test.js`
+  - `frontend/src/services/api.js`
+  - `frontend/src/pages/AnalyzingPage.jsx`
 - **Testing Checklist:**
-  - [ ] Gemini API returns valid JSON matching `AI_ANALYSIS_SPEC.md` schema.
-  - [ ] User sensitivity preference (e.g., "fragrance") triggers highlighted warning in `personalized_insights`.
-  - [ ] Mathematical confidence score calculated correctly.
-- **Definition of Done:** AI analysis pipeline generates validated JSON transparency reports incorporating personalized insights.
+  - [x] Gemini API returns valid JSON matching `AI_ANALYSIS_SPEC.md` schema.
+  - [x] User sensitivity preference (e.g., "fragrance") triggers highlighted warning in `personalized_insights`.
+  - [x] Grounded confidence score calculated deterministically: $(OCR \times 0.4) + (Evidence \times 0.4) + (Detection \times 0.2)$.
+  - [x] Fake/invented citations rejected; valid backend citations preserved.
+- **Definition of Done:** AI analysis pipeline generates validated JSON transparency reports incorporating personalized insights and evidence verification.
 - **Dependency on Next Phase:** Provides report JSON payload for rendering and history persistence in Phase 8.
 
 ---
 
 ### Phase 8 — Transparency Report UI + History Persistence
+- **Phase Status:** COMPLETED ✅
 - **Phase Objective:** Render complete transparency report UI (S-5), store report records in MongoDB, and render history list (S-8).
 - **Prerequisites / Dependencies:** Phase 7.
 - **Exact Development Tasks:**
-  1. Connect `ReportPage.jsx` (S-5) to render live report JSON from backend.
-  2. Implement `MetricGrid.jsx`, `IngredientSection.jsx`, and `EvidenceSection.jsx` components.
-  3. Save generated reports and history summary items to MongoDB (`reports` and `analysis_history` collections).
-  4. Build `HistoryPage.jsx` (S-8) with category filter pills, search bar, and date sorting.
-  5. Build optional `pdf_service.py` *(Optional Enhancement)*.
-- **Relevant Files to Create/Modify:**
-  - `frontend/src/pages/ReportPage.jsx`, `HistoryPage.jsx`
-  - `frontend/src/components/report/` (`MetricGrid.jsx`, `IngredientSection.jsx`, `EvidenceSection.jsx`)
-  - `backend/app/api/v1/endpoints/history.py`
-  - `backend/app/services/pdf_service.py` *(Optional)*
-- **APIs / Data Flow Involved:** `GET /api/v1/reports/{report_id}`, `GET /api/v1/history`.
+  1. Connected `ReportPage.jsx` (S-5) to render live report JSON from backend (`currentReport`) and persisted reports (`getReport(id)`).
+  2. Implemented Product Overview, AI Summary, Analysis Quality Indicator (completeness score, not safety score), Ingredient Intelligence, Personalized Insights, Evidence Citations, and Limitations sections.
+  3. Created `reportService.js` and `reportController.js` to persist reports and history summary items to MongoDB (`reports` and `analysis_history` collections) with in-memory fallback.
+  4. Built `HistoryPage.jsx` (S-8) with category filter pills, search bar, date sorting, and delete confirmation.
+  5. Connected `IngredientDetailPage.jsx` (S-6) to real ingredient intelligence and citations from the active report with static fallback.
+  6. Implemented user/session ownership validation and duplicate save prevention.
+- **Relevant Files Created/Modified:**
+  - `server/services/reportService.js`
+  - `server/controllers/reportController.js`
+  - `server/routes/report.js`
+  - `server/routes/history.js`
+  - `server/models/Report.js`
+  - `server/models/AnalysisHistory.js`
+  - `server/tests/report.test.js`
+  - `frontend/src/services/api.js`
+  - `frontend/src/context/AnalysisContext.jsx`
+  - `frontend/src/pages/ReportPage.jsx`
+  - `frontend/src/pages/HistoryPage.jsx`
+  - `frontend/src/pages/IngredientDetailPage.jsx`
+- **APIs / Data Flow Involved:**
+  - `POST /api/v1/reports`
+  - `GET /api/v1/reports/:id`
+  - `GET /api/v1/reports` & `GET /api/v1/history`
+  - `DELETE /api/v1/reports/:id` & `DELETE /api/v1/history/:id`
 - **Testing Checklist:**
-  - [ ] Report screen renders live analysis JSON with metric badges and evidence callouts.
-  - [ ] Analyzed products auto-save to MongoDB and appear in user history list.
-  - [ ] History list filters items by category and search text.
+  - [x] Report screen renders live analysis JSON with metric badges and evidence callouts.
+  - [x] Analyzed products save to MongoDB and appear in user history list.
+  - [x] History list filters items by category and search text.
+  - [x] Direct navigation and refresh work for saved reports.
+  - [x] Ingredient details drill-down displays real report explanations and citations.
+  - [x] 15/15 focused Phase 8 test scenarios pass; zero regressions in Phases 4–7.
 - **Definition of Done:** Report view displays full intelligence metrics and persists records to history.
 - **Dependency on Next Phase:** Provides end-to-end functionality for error handling verification in Phase 9.
 

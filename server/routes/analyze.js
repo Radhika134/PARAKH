@@ -1,18 +1,8 @@
-/**
- * analyze.js — Express router for product analysis endpoints.
- *
- * Mounted at: /api/v1/analyze
- *
- * Routes:
- *   POST /quality-check  → postQualityCheck controller
- *   POST /ocr            → postOcr controller
- */
-
 const express = require('express');
 const router = express.Router();
 
 const upload = require('../middleware/upload');
-const { postQualityCheck, postOcr, postExtract } = require('../controllers/analyzeController');
+const { postQualityCheck, postOcr, postExtract, postAiAnalysis } = require('../controllers/analyzeController');
 
 /**
  * wrapMulter — wraps multer.single() in a promise so Express 5
@@ -40,8 +30,8 @@ function wrapMulter(fieldName) {
 /**
  * POST /api/v1/analyze/quality-check
  *
- * Accepts a product label image and runs the 3-point OpenCV quality audit
- * via the Python AI sidecar (blur, lighting, framing).
+ * Accepts a product label image and runs the 3-point quality audit
+ * via sharp (blur, lighting, framing).
  *
  * Request: multipart/form-data  field: "image" (JPG/PNG/WebP)
  * Response: QualityAuditResponse JSON
@@ -51,8 +41,7 @@ router.post('/quality-check', wrapMulter('image'), postQualityCheck);
 /**
  * POST /api/v1/analyze/ocr
  *
- * Accepts a product label image and runs EasyOCR text extraction
- * via the Python AI sidecar.
+ * Accepts a product label image and runs Tesseract.js text extraction.
  *
  * Request: multipart/form-data  field: "image" (JPG/PNG/WebP)
  * Response: OCRResult JSON
@@ -69,6 +58,19 @@ router.post('/ocr', wrapMulter('image'), postOcr);
  * Response: { success: true, data: ExtractionResult }
  */
 router.post('/extract', postExtract);
+
+/**
+ * POST /api/v1/analyze/ai-analysis
+ *
+ * Phase 7 — AI Analysis & Personalization.
+ * Accepts Phase 4 extraction result and user preferences.
+ * Runs RAG retrieval + Gemini LLM and returns a verified, structured
+ * transparency analysis report.
+ *
+ * Request: application/json  body: { extraction: {...}, preferences: {...} }
+ * Response: { success: true, analysis: {...}, metadata: {...} }
+ */
+router.post('/ai-analysis', postAiAnalysis);
 
 module.exports = router;
 

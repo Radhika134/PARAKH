@@ -148,21 +148,35 @@ Tracks imported regulatory documents and research papers indexed in ChromaDB vec
 ---
 
 ### 6. Collection: `reports`
-Stores synthesized AI transparency reports.
+Stores synthesized AI transparency reports with full Phase 7 verification fields.
 
 ```json
 {
   "_id": "ObjectId('66e85a1f2b3c4d5e6f7a8ba1')",
-  "report_id": "REP-992182",
-  "user_id": "USR-882910",
+  "report_id": "REP-1700000000-ABCDEF",
+  "user_id": "usr_anonymous_default",
   "product_id": "PRD-VB-882",
-  "analysis_timestamp": "2026-09-16T18:10:51Z",
-  "metrics": {
-    "ingredients_detected_count": 5,
-    "confidence_score": 94,
-    "evidence_sources_count": 3,
+  "analysis_timestamp": "2026-11-17T09:00:00Z",
+  "product_summary": {
+    "product_name": "DermaGlow Hydra Gel",
+    "brand": "DermaLab India",
+    "category": "skincare",
+    "total_ingredients": 5,
     "verification_status": "LABEL_VERIFIED"
   },
+  "metrics": {
+    "ingredients_detected_count": 5,
+    "confidence_score": 88,
+    "evidence_sources_count": 2,
+    "verification_status": "LABEL_VERIFIED"
+  },
+  "analysis_quality_indicator": {
+    "score": 88,
+    "label": "High Analysis Completeness",
+    "description": "Indicates analysis completeness and verification coverage (OCR quality, evidence retrieval, and label structure), not product safety or medical certainty."
+  },
+  "confidence_score": 88,
+  "summary": "Evidence-grounded product intelligence report based on label information and cited health agency monographs.",
   "ingredient_breakdown": {
     "beneficial": [
       {
@@ -171,18 +185,29 @@ Stores synthesized AI transparency reports.
         "evidence_tag": "FSSAI / FDA"
       }
     ],
-    "sensitivities": [
+    "sensitivities_allergens": [
       {
         "name": "Fragrance",
         "concern": "Potential skin irritant for sensitive profiles",
         "evidence_tag": "WHO / FDA Directive"
       }
     ],
-    "additives": [
+    "additives_preservatives": [
       {
         "name": "Phenoxyethanol",
         "purpose": "Preservative (<1% limit)",
         "evidence_tag": "FDA Cosmetics Standard"
+      }
+    ],
+    "all_ingredients": [
+      {
+        "name": "Glycerin",
+        "originalText": "Glycerin",
+        "evidenceStatus": "SUPPORTED",
+        "explanation": "Effective humectant that draws water into the stratum corneum.",
+        "evidenceIds": ["EVID-001"],
+        "preferenceFlags": [],
+        "uncertainties": []
       }
     ]
   },
@@ -195,13 +220,19 @@ Stores synthesized AI transparency reports.
   ],
   "evidence_citations": [
     {
-      "source_name": "FSSAI Guidelines 2022",
-      "quote": "Preservative concentrations must be disclosed if exceeding threshold limits.",
-      "authority": "FSSAI"
+      "evidence_id": "EVID-001",
+      "source_name": "WHO Model List of Essential Medicines",
+      "authority": "WHO",
+      "section": "Dermatological Medicines - Glycerol monograph",
+      "year": 2021,
+      "url": "https://who.int/medicines"
     }
   ],
-  "uncertainty_declaration": "No evidence of heavy metals detected, but batch certificate verification is recommended.",
-  "disclaimer": "PARAKH provides informational product intelligence based on available public guidelines. It is not a medical diagnosis or treatment system."
+  "uncertainty_declaration": "No major uncertainties detected for primary active ingredients.",
+  "disclaimer": "PARAKH provides informational product intelligence based on available public guidelines. It is not a medical diagnosis or treatment system.",
+  "preferences_snapshot": { "activeTags": ["Fragrance-Free"] },
+  "metadata": { "model": "gemini-3.8-flash" },
+  "image_url": null
 }
 ```
 - **Indexes:** `report_id` (Unique), `user_id` + `analysis_timestamp` (Compound Index)
@@ -214,15 +245,17 @@ Stores lightweight summary items for rendering the `/history` screen efficiently
 ```json
 {
   "_id": "ObjectId('66e85a1f2b3c4d5e6f7a8ba2')",
-  "history_id": "HIST-5521",
-  "user_id": "USR-882910",
-  "report_id": "REP-992182",
-  "product_name": "Verdant Botanicals Serum",
-  "category": "Skincare",
-  "confidence_score": 94,
+  "history_id": "HIST-1700000000-XYZ123",
+  "user_id": "usr_anonymous_default",
+  "report_id": "REP-1700000000-ABCDEF",
+  "product_name": "DermaGlow Hydra Gel",
+  "brand": "DermaLab India",
+  "category": "skincare",
+  "confidence_score": 88,
+  "quality_label": "High Analysis Completeness",
   "flagged_ingredients_count": 1,
-  "thumbnail_url": "/uploads/products/verdant_thumb.jpg",
-  "analyzed_at": "2026-09-16T18:10:51Z"
+  "thumbnail_url": null,
+  "analyzed_at": "2026-11-17T09:00:00Z"
 }
 ```
-- **Indexes:** `user_id` + `analyzed_at` (Descending Index)
+- **Indexes:** `user_id` + `analyzed_at` (Descending Index), `report_id` (Index)

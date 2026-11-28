@@ -135,7 +135,7 @@ function LandingPage() {
           <div className="lg:col-span-6 relative flex justify-center items-center py-8">
 
             {/* Main image frame */}
-            <div className="relative w-[340px] sm:w-[400px] aspect-[4/4.5] rounded-3xl overflow-hidden shadow-float border-4 border-white bg-stone-100">
+            <div className="relative w-full max-w-[340px] sm:max-w-[400px] aspect-[4/4.5] rounded-3xl overflow-hidden shadow-float border-4 border-white bg-stone-100">
               {/* Placeholder product image */}
               <div className="w-full h-full bg-gradient-to-br from-brand-50 via-brand-100/50 to-emerald-50 flex items-center justify-center">
                 <div className="text-center space-y-2">
@@ -186,7 +186,7 @@ function LandingPage() {
             </div>
 
             {/* Handwritten annotation (Caveat font) */}
-            <div className="hidden lg:block absolute -right-14 top-16 pointer-events-none select-none">
+            <div className="hidden lg:block absolute right-0 xl:-right-4 top-16 pointer-events-none select-none z-20">
               <div className="font-handwriting text-2xl -rotate-6 text-slate-400 leading-tight flex flex-col items-start">
                 <span>Smarter</span>
                 <span className="pl-2">Choices</span>

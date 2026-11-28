@@ -9,7 +9,8 @@ import axios from 'axios'
 
 const api = axios.create({
   baseURL: '/api',
-  timeout: 60000,  // 60 seconds — Tesseract.js may take time on first run
+  withCredentials: true,
+  timeout: 75000,  // 75 seconds — accommodates cold-start OCR/RAG + AI retries
   headers: { 'Content-Type': 'application/json' },
 })
 
@@ -69,40 +70,111 @@ export async function extractProductInfo(ocrResult) {
 }
 
 
-/* ─── Report Endpoints ─── (Phase 8+) ─── */
+/* ─── Phase 7: Gemini AI Analysis ─── */
 
 /**
- * Fetch a saved transparency report by ID.
- * @param {string} reportId
- * Phase 8: GET /api/v1/reports/:id
+ * Run the full Phase 7 AI Analysis pipeline on a completed extraction result.
+ *
+ * @param {Object} extraction    — The extraction result from extractProductInfo()
+ * @param {Object} [preferences] — User preferences from PreferenceContext (activeTags, etc.)
+ * @param {string} [userId]      — Optional user ID for fetching stored preferences from DB
+ * @returns {Promise<{ success: boolean, analysis: AnalysisReport, metadata: Object }>}
  */
-export function getReport(reportId) {
-  // TODO (Phase 8): Implement real API call
-  console.warn('getReport: backend not yet wired (Phase 8)')
-  return Promise.resolve(null)
+export async function runAiAnalysis(extraction, preferences = {}, userId = null) {
+  const res = await api.post('/v1/analyze/ai-analysis', { extraction, preferences, userId }, {
+    timeout: 90000, // 90s — Gemini + RAG retrieval may take longer than the default
+  })
+  return res.data
 }
 
-/* ─── History Endpoints ─── (Phase 8+) ─── */
+
+/* ─── Report Endpoints ─── Phase 8 ─── */
 
 /**
- * Fetch the user's analysis history list.
- * Phase 8: GET /api/v1/history
+ * Save a verified Phase 7 analysis report to MongoDB.
+ * @param {Object} reportData — Full Phase 7 response ({ success, analysis, metadata, analysis_id, verification_token })
+ * @param {Object|null} [preferencesSnapshot] — User preferences at time of analysis
+ * @param {string|null} [imageUrl] — Optional product image URL
+ * @returns {Promise<{ success, report_id, isDuplicate, message, data }>}
  */
-export function getHistory() {
-  // TODO (Phase 8): Implement real API call
-  console.warn('getHistory: backend not yet wired (Phase 8)')
-  return Promise.resolve([])
+export async function saveReport(reportData, preferencesSnapshot = null, imageUrl = null) {
+  const analysisId = reportData?.analysis_id
+  const verificationToken = reportData?.verification_token
+  const res = await api.post('/v1/reports', {
+    report: reportData,
+    analysis_id: analysisId,
+    verification_token: verificationToken,
+    preferencesSnapshot,
+    imageUrl
+  })
+  return res.data
 }
 
 /**
- * Delete a history item by report ID.
+ * Fetch a saved transparency report by its report_id.
  * @param {string} reportId
- * Phase 8: DELETE /api/v1/history/:id
+ * @returns {Promise<{ success, data: ReportDocument }>}
  */
-export function deleteHistoryItem(reportId) {
-  // TODO (Phase 8): Implement real API call
-  console.warn('deleteHistoryItem: backend not yet wired (Phase 8)')
-  return Promise.resolve({ success: true })
+export async function getReport(reportId) {
+  const res = await api.get(`/v1/reports/${reportId}`)
+  return res.data
+}
+
+/* ─── History Endpoints ─── Phase 8 ─── */
+
+/**
+ * Fetch the user's analysis history list with optional filters.
+ * @param {Object} [params]
+ * @param {string} [params.category] — 'all' | 'food' | 'skincare' | 'supplements'
+ * @param {string} [params.search]   — Search term for product name or brand
+ * @param {string} [params.sortBy]   — 'newest' | 'oldest' | 'az' | 'conf'
+ * @returns {Promise<{ success, count, data: HistoryItem[] }>}
+ */
+export async function getHistory({ category = 'all', search = '', sortBy = 'newest' } = {}) {
+  const res = await api.get('/v1/history', { params: { category, search, sortBy } })
+  return res.data
+}
+
+/**
+ * Delete a saved report and its history entry by report_id.
+ * @param {string} reportId
+ * @returns {Promise<{ success, report_id, message }>}
+ */
+export async function deleteHistoryItem(reportId) {
+  const res = await api.delete(`/v1/reports/${reportId}`)
+  return res.data
+}
+
+/* ─── Authentication & Preferences Endpoints ─── */
+
+export async function signUp({ name, email, password }) {
+  const res = await api.post('/v1/auth/signup', { name, email, password })
+  return res.data
+}
+
+export async function signIn({ email, password }) {
+  const res = await api.post('/v1/auth/signin', { email, password })
+  return res.data
+}
+
+export async function logoutUser() {
+  const res = await api.post('/v1/auth/logout')
+  return res.data
+}
+
+export async function getCurrentUser() {
+  const res = await api.get('/v1/auth/me')
+  return res.data
+}
+
+export async function getUserPreferences() {
+  const res = await api.get('/v1/preferences')
+  return res.data
+}
+
+export async function saveUserPreferences(prefs) {
+  const res = await api.put('/v1/preferences', prefs)
+  return res.data
 }
 
 export default api

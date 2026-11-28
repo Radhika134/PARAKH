@@ -1,0 +1,242 @@
+{
+  "timestamp": "2026-11-20T09:37:12.988Z",
+  "frontLabel": {
+    "ocrConfidence": 76,
+    "ingredientsDetected": false,
+    "ingredientCount": 0,
+    "status": "ingredients_not_detected",
+    "rawOcrSnippet": "TTT CEAEATRRRAAALY\nDOT (9 KEY\nSKINCARE\nCERAMIDES & HYALURONIC\nBARRIER REPAIR\nMOISTURIZER\nprobiotics & rice water\nNy\npH Se)\n\nDRY, COMBINATION\n& SENSITIVE SKIN\nFRAGRANCE FREE\n\n50g é"
+  },
+  "backPanel": {
+    "ocrConfidence": 87,
+    "ingredientsDetected": true,
+    "ingredientCount": 27,
+    "detectedIngredients": [
+      {
+        "name": "Aqua",
+        "status": "verified"
+      },
+      {
+        "name": "Caprylic/capric Triglyceride",
+        "status": "unverified"
+      },
+      {
+        "name": "Glycerin",
+        "status": "verified"
+      },
+      {
+        "name": "Glyceryl Stearate [and] Peg-100 Stearate",
+        "status": "verified"
+      },
+      {
+        "name": "Cetyl Alcohol",
+        "status": "verified"
+      },
+      {
+        "name": "Cetearyl Otivate [and] Sorbitan Olivate",
+        "status": "unverified"
+      },
+      {
+        "name": "Cyclopentasiloxane",
+        "status": "verified"
+      },
+      {
+        "name": "Cyclopentasiloxane [and] Dimethicone Crosspolymer",
+        "status": "verified"
+      },
+      {
+        "name": "Sodium Polyacrylate [and] Dicaprylyl Carbonate [and] Potyglyceryt-3 Caprate",
+        "status": "verified"
+      },
+      {
+        "name": "Dimethicane",
+        "status": "unverified"
+      },
+      {
+        "name": "C14-22 Alcohols [and] C12-20 Alkyl Glucoside",
+        "status": "unverified"
+      },
+      {
+        "name": "Xylitylglucoside [and] Anhydroxylitol [and] Xylitol",
+        "status": "unverified"
+      },
+      {
+        "name": "Stearic Acid",
+        "status": "verified"
+      },
+      {
+        "name": "Olea Europaea [olive] Fruit Oil",
+        "status": "verified"
+      },
+      {
+        "name": "Simmondsia Chinensis [jojoba] Seed Oil",
+        "status": "verified"
+      },
+      {
+        "name": "Laminaria Digitata Extract [and] Hydrogenated Lecithin [and] Cetyl-pg Hydroxyethyl Palmitamide [and] Ceramide 1/2/3/4/6li [and] Cholesterol [and] 1.2-hexanediol",
+        "status": "verified"
+      },
+      {
+        "name": "Sedium Hyaluronate",
+        "status": "unverified"
+      },
+      {
+        "name": "Glycerin [and] Agua [and] Vaccinium Angustifalium [blueberry] Fruit Extract",
+        "status": "verified"
+      },
+      {
+        "name": "Aqua [and] Oryze Sativa [rice] Extract [and] Saccharomyces Ferment Lysate Filtrate [and] Citric Acid [and] Sodium Benzoate [and] Potassium Sorbate",
+        "status": "verified"
+      },
+      {
+        "name": "Polyglutamic Acid",
+        "status": "verified"
+      },
+      {
+        "name": "Lactobacillus [and] Maltodextrin",
+        "status": "unverified"
+      },
+      {
+        "name": "Tocopheryl Acetate",
+        "status": "verified"
+      },
+      {
+        "name": "Xanthan Gum",
+        "status": "verified"
+      },
+      {
+        "name": "Disodium EDTA",
+        "status": "verified"
+      },
+      {
+        "name": "Sodium Hydroxide",
+        "status": "verified"
+      },
+      {
+        "name": "Bht",
+        "status": "unverified"
+      },
+      {
+        "name": "Phenoxyethanol [and] Ethylhexylglycerin",
+        "status": "unverified"
+      }
+    ],
+    "accuracy": {
+      "tp": 40,
+      "fp": 2,
+      "fn": 9,
+      "precision": 0.9523809523809523,
+      "recall": 0.8163265306122449,
+      "f1": 0.8791208791208791,
+      "matched": [
+        "aqua",
+        "capryliccaprictriglyceride",
+        "glycerin",
+        "glycerylstearate",
+        "peg100stearate",
+        "cetylalcohol",
+        "sorbitanolivate",
+        "cyclopentasiloxane",
+        "dimethiconecrosspolymer",
+        "sodiumpolyacrylate",
+        "dicaprylylcarbonate",
+        "dimethicone",
+        "c1422alcohols",
+        "c1220alkylglucoside",
+        "xylitylglucoside",
+        "anhydroxylitol",
+        "xylitol",
+        "stearicacid",
+        "oleaeuropaeaolivefruitoil",
+        "simmondsiachinensisjojobaseedoil",
+        "laminariadigitataextract",
+        "hydrogenatedlecithin",
+        "cetylpghydroxyethylpalmitamide",
+        "ceramide1",
+        "cholesterol",
+        "12hexanediol",
+        "saccharomycesfermentlysatefiltrate",
+        "citricacid",
+        "sodiumbenzoate",
+        "potassiumsorbate",
+        "polyglutamicacid",
+        "lactobacillus",
+        "maltodextrin",
+        "tocopherylacetate",
+        "xanthangum",
+        "disodiumedta",
+        "sodiumhydroxide",
+        "bht",
+        "phenoxyethanol",
+        "ethylhexylglycerin"
+      ],
+      "missed": [
+        "cetearylolivate",
+        "polyglyceryl3caprate",
+        "ceramide2",
+        "ceramide3",
+        "ceramide4",
+        "ceramide6ii",
+        "sodiumhyaluronate",
+        "vacciniumangustifoliumblueberryfruitextract",
+        "oryzasativariceextract"
+      ],
+      "extra": [
+        "dimethicane",
+        "sediumhyaluronate"
+      ]
+    },
+    "rawOcrSnippet": "100% SAFE AND DERMATOLOGICALLY TESTED.\nDIRECTIONS: Dot the moisturizer on clean face & neck. Massage\ngently in an upward motion until completely absorbed. Use twice\ndaity for best results. Follow up with SPF during daytime.\n\nCAUTION: Please read the ingredient label carefully before using it\nto check for specific allergy concerns. Always patch test before\nusing. Avoid contact with eyes.\n\nINGREDIENTS: Aqua, Caprylic/Capric Triglyceride, Glycerin,\nGlyceryl Stearate (and) PEG-100 Stearate, Cetyl Alcohol, Cetearyl\nOtivate land] Sorbitan Olivate, Cyclopentasiloxane, Cyclopenta-\nsiloxane [and) Dimethicone Crosspolymer, Sodium Polyacrylate\nland] Dicaprylyl Carbonate land] Potyglyceryt-3 Caprate,\nDimethicane, C14-22 Alcohols land) C12-20 Alkyl Glucoside,\nXylitylglucoside [and] Anhydroxylitol [and] Xylitol, Stearic Acid, Olea\nEuropaea [Olivel Fruit Oil, Simmondsia Chinensis LJojobal Seed Oil,\nLaminaria Digitata Extract [and] Hydrogenated Lecithin (and)\nCetyl-PG Hydroxyethyl Palmitamide (and) Ce"
+  },
+  "groundTruth": [
+    "Aqua",
+    "Caprylic/Capric Triglyceride",
+    "Glycerin",
+    "Glyceryl Stearate",
+    "PEG-100 Stearate",
+    "Cetyl Alcohol",
+    "Cetearyl Olivate",
+    "Sorbitan Olivate",
+    "Cyclopentasiloxane",
+    "Dimethicone Crosspolymer",
+    "Sodium Polyacrylate",
+    "Dicaprylyl Carbonate",
+    "Polyglyceryl-3 Caprate",
+    "Dimethicone",
+    "C14-22 Alcohols",
+    "C12-20 Alkyl Glucoside",
+    "Xylitylglucoside",
+    "Anhydroxylitol",
+    "Xylitol",
+    "Stearic Acid",
+    "Olea Europaea (Olive) Fruit Oil",
+    "Simmondsia Chinensis (Jojoba) Seed Oil",
+    "Laminaria Digitata Extract",
+    "Hydrogenated Lecithin",
+    "Cetyl-PG Hydroxyethyl Palmitamide",
+    "Ceramide 1",
+    "Ceramide 2",
+    "Ceramide 3",
+    "Ceramide 4",
+    "Ceramide 6II",
+    "Cholesterol",
+    "1,2-hexanediol",
+    "Sodium Hyaluronate",
+    "Vaccinium Angustifolium (Blueberry) Fruit Extract",
+    "Oryza Sativa (Rice) Extract",
+    "Saccharomyces ferment lysate filtrate",
+    "Citric acid",
+    "Sodium Benzoate",
+    "Potassium sorbate",
+    "Polyglutamic Acid",
+    "Lactobacillus",
+    "Maltodextrin",
+    "Tocopheryl Acetate",
+    "Xanthan Gum",
+    "Disodium EDTA",
+    "Sodium Hydroxide",
+    "BHT",
+    "Phenoxyethanol",
+    "Ethylhexylglycerin"
+  ]
+}

@@ -1,38 +1,69 @@
-import { createContext, useContext, useState, useEffect } from 'react'
-
-/**
- * PreferenceContext
- * Stores user personalization preferences (sensitivities, dietary, watchlist tags).
- * Persisted to localStorage so choices survive page refreshes.
- */
+import { createContext, useContext, useState, useEffect, useCallback } from 'react'
+import { useAuth } from './AuthContext'
+import { getUserPreferences, saveUserPreferences } from '../services/api'
 
 const PreferenceContext = createContext(null)
 
-// Default preference state
 const DEFAULT_PREFERENCES = {
-  sensitivities: true,    // Ingredient sensitivity alerts enabled
-  dietary: false,         // Dietary preference alerts enabled
-  watchlist: true,        // Custom ingredient watchlist enabled
-  activeTags: ['Fragrance-Free', 'Essential Oils'], // Selected quick tags
+  skin_type: '',
+  skin_concerns: [],
+  sensitivities: true,
+  dietary: false,
+  watchlist: true,
+  sensitivities_list: [],
+  dietary_preferences: [],
+  allergies: [],
+  avoid_ingredients: [],
+  activeTags: [],
 }
 
 export function PreferenceProvider({ children }) {
-  // Load saved preferences from localStorage, or use defaults
+  const { user } = useAuth()
+
   const [preferences, setPreferences] = useState(() => {
     try {
       const saved = localStorage.getItem('parakh_preferences')
-      return saved ? JSON.parse(saved) : DEFAULT_PREFERENCES
+      return saved ? { ...DEFAULT_PREFERENCES, ...JSON.parse(saved) } : DEFAULT_PREFERENCES
     } catch {
       return DEFAULT_PREFERENCES
     }
   })
 
-  // Save to localStorage whenever preferences change
+  // Load preferences from MongoDB when user signs in or session mounts
+  const loadFromServer = useCallback(async () => {
+    try {
+      const res = await getUserPreferences()
+      if (res?.success && res?.data) {
+        const d = res.data
+        setPreferences(prev => ({
+          ...prev,
+          skin_type: d.skin_type || '',
+          skin_concerns: Array.isArray(d.skin_concerns) ? d.skin_concerns : [],
+          sensitivities_list: Array.isArray(d.sensitivities) ? d.sensitivities : [],
+          dietary_preferences: Array.isArray(d.dietary_preferences) ? d.dietary_preferences : [],
+          allergies: Array.isArray(d.allergies) ? d.allergies : [],
+          avoid_ingredients: Array.isArray(d.avoid_ingredients) ? d.avoid_ingredients : [],
+          activeTags: Array.isArray(d.health_goals) ? d.health_goals : [],
+        }))
+      } else if (!user) {
+        // Fresh guest session
+        setPreferences(DEFAULT_PREFERENCES)
+      }
+    } catch {
+      // Keep local state if offline
+    }
+  }, [user])
+
   useEffect(() => {
-    localStorage.setItem('parakh_preferences', JSON.stringify(preferences))
+    loadFromServer()
+  }, [loadFromServer])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('parakh_preferences', JSON.stringify(preferences))
+    } catch {}
   }, [preferences])
 
-  // Toggle a quick tag on/off
   function toggleTag(tag) {
     setPreferences(prev => ({
       ...prev,
@@ -42,12 +73,39 @@ export function PreferenceProvider({ children }) {
     }))
   }
 
-  // Toggle a preference category on/off
+  function toggleListValue(field, val) {
+    setPreferences(prev => {
+      const current = Array.isArray(prev[field]) ? prev[field] : []
+      return {
+        ...prev,
+        [field]: current.includes(val)
+          ? current.filter(x => x !== val)
+          : [...current, val],
+      }
+    })
+  }
+
+  function setField(field, val) {
+    setPreferences(prev => ({ ...prev, [field]: val }))
+  }
+
   function toggleCategory(key) {
     setPreferences(prev => ({ ...prev, [key]: !prev[key] }))
   }
 
-  // Clear all preferences back to defaults
+  async function persistPreferences(nextPrefs = preferences) {
+    const payload = {
+      skin_type: nextPrefs.skin_type || '',
+      skin_concerns: nextPrefs.skin_concerns || [],
+      sensitivities: nextPrefs.sensitivities_list || [],
+      dietary_preferences: nextPrefs.dietary_preferences || [],
+      allergies: nextPrefs.allergies || [],
+      avoid_ingredients: nextPrefs.avoid_ingredients || [],
+      health_goals: nextPrefs.activeTags || [],
+    }
+    return await saveUserPreferences(payload)
+  }
+
   function clearPreferences() {
     setPreferences(DEFAULT_PREFERENCES)
   }
@@ -56,8 +114,12 @@ export function PreferenceProvider({ children }) {
     preferences,
     setPreferences,
     toggleTag,
+    toggleListValue,
+    setField,
     toggleCategory,
+    persistPreferences,
     clearPreferences,
+    reloadPreferences: loadFromServer,
   }
 
   return (

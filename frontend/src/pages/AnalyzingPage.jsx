@@ -1,47 +1,53 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/common/Navbar'
 import Footer from '../components/common/Footer'
 import { useAnalysis } from '../context/AnalysisContext'
+import { usePreferences } from '../context/PreferenceContext'
+import { runAiAnalysis } from '../services/api'
 
 /**
- * The 5 analysis stages with their simulated durations.
- * In Phase 7+ these will map to real backend API stages.
+ * The 5 real analysis stages that mirror the actual Phase 7 backend pipeline.
+ * Each stage corresponds to a step in the AI analysis flow.
  */
 const STAGES = [
-  { id: 'quality',    label: 'Image Quality Verification',               duration: 800  },
-  { id: 'ocr',        label: 'OCR Text Extraction',                       duration: 1200 },
-  { id: 'extraction', label: 'Ingredient Extraction',                     duration: 1000 },
-  { id: 'rag',        label: 'Retrieving Evidence (FSSAI / WHO / FDA)',   duration: 1400 },
-  { id: 'ai',         label: 'AI Analysis & Personalization',             duration: 1600 },
+  { id: 'image',       label: 'Checking your product image'       },
+  { id: 'label',       label: 'Reading the product label'         },
+  { id: 'ingredients', label: 'Identifying ingredients'           },
+  { id: 'benefits',    label: 'Understanding ingredient benefits' },
+  { id: 'prefs',       label: 'Checking your preferences'         },
+  { id: 'report',      label: 'Preparing your personalized report'},
 ]
 
 // Status types for each stage
-const STATUS = { PENDING: 'pending', ACTIVE: 'active', DONE: 'done' }
+const STATUS = { PENDING: 'pending', ACTIVE: 'active', DONE: 'done', ERROR: 'error' }
 
 /**
  * AnalyzingPage — Screen S-4
  * Route: /analyzing
  *
- * Simulates the 5-stage analysis pipeline with animations.
- * Auto-navigates to /report/demo when all stages complete.
+ * Phase 7: Calls the real AI analysis pipeline on the backend.
+ * Advances stage indicators as each step completes.
+ * On success, stores result in AnalysisContext and navigates to /report/demo.
+ * On error, shows an informative error state with a retry option.
  */
 function AnalyzingPage() {
-  const navigate = useNavigate()
-  const { uploadedImage, imagePreviewUrl } = useAnalysis()
+  const navigate  = useNavigate()
+  const { uploadedImage, imagePreviewUrl, extractionResult, setCurrentReport } = useAnalysis()
+  const { preferences } = usePreferences()
 
-  // Track which stage index is currently active
   const [currentStage, setCurrentStage] = useState(0)
-  const [elapsed, setElapsed] = useState(0)
+  const [elapsed,      setElapsed]      = useState(0)
+  const [errorState,   setErrorState]   = useState(null)   // { message, code, suggestion }
+  const isProcessingRef = useRef(false)
 
-  // Get status for each stage based on currentStage index
   function getStatus(index) {
+    if (errorState && index === currentStage) return STATUS.ERROR
     if (index < currentStage) return STATUS.DONE
     if (index === currentStage) return STATUS.ACTIVE
     return STATUS.PENDING
   }
 
-  // Progress bar: percentage based on completed stages
   const progressPercent = Math.min(Math.round((currentStage / STAGES.length) * 100), 100)
 
   /* ── Elapsed timer ── */
@@ -50,24 +56,124 @@ function AnalyzingPage() {
     return () => clearInterval(timer)
   }, [])
 
-  /* ── Stage progression ── */
-  useEffect(() => {
-    if (currentStage >= STAGES.length) {
-      // All done — navigate to the report
-      const timeout = setTimeout(() => navigate('/report/demo'), 600)
-      return () => clearTimeout(timeout)
+  /* ── Real AI analysis pipeline ── */
+  const runPipeline = useCallback(async () => {
+    if (isProcessingRef.current) return
+    isProcessingRef.current = true
+    setErrorState(null)
+    setCurrentStage(0)
+
+    try {
+      // Stage 0 — Validate: check that extraction result exists
+      setCurrentStage(0)
+      if (!extractionResult) {
+        // No extraction in context — navigate back so user can re-scan
+        setErrorState({
+          message: 'No product extraction found. Please go back and scan a product label first.',
+          code: 'ERR_NO_EXTRACTION',
+          suggestion: 'Go back to scan a new product label.'
+        })
+        isProcessingRef.current = false
+        return
+      }
+
+      // Check if ingredients were detected on the label
+      const ingredients = Array.isArray(extractionResult.ingredients) ? extractionResult.ingredients : []
+      if (ingredients.length === 0 || extractionResult.extractionMetadata?.ingredientsDetected === false) {
+        setErrorState({
+          message: 'No ingredient list was detected on this label. Most products list ingredients on the back or side panel under "Ingredients:" or "Composition:".',
+          code: 'ERR_NO_INGREDIENTS_DETECTED',
+          suggestion: 'Please photograph the ingredient list panel or enter ingredients manually.'
+        })
+        isProcessingRef.current = false
+        return
+      }
+
+      // Stage 1 — RAG: evidence retrieval starts on the backend
+      setCurrentStage(1)
+
+      // Build full preferences payload from PreferenceContext state
+      const preferencesPayload = {
+        skin_type:           preferences?.skin_type || '',
+        skin_concerns:       Array.isArray(preferences?.skin_concerns) ? preferences.skin_concerns : [],
+        sensitivities:       Array.isArray(preferences?.sensitivities_list) ? preferences.sensitivities_list : [],
+        dietary_preferences: Array.isArray(preferences?.dietary_preferences) ? preferences.dietary_preferences : [],
+        allergies:           Array.isArray(preferences?.allergies) ? preferences.allergies : [],
+        avoidIngredients:    Array.isArray(preferences?.avoid_ingredients) ? preferences.avoid_ingredients : [],
+        activeTags:          Array.isArray(preferences?.activeTags) ? preferences.activeTags : [],
+      }
+
+      // Advance stages smoothly while backend processes
+      setCurrentStage(2)
+      const stageTimer = setInterval(() => {
+        setCurrentStage(prev => (prev < 4 ? prev + 1 : prev))
+      }, 2200)
+
+      // 75-second timeout safeguard (aligned above backend 45s AI timeout)
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => {
+          const timeoutErr = new Error('Analysis timed out. Please try again.')
+          timeoutErr.code = 'ERR_TIMEOUT'
+          reject(timeoutErr)
+        }, 75000)
+      )
+
+      let result
+      try {
+        result = await Promise.race([
+          runAiAnalysis(extractionResult, preferencesPayload),
+          timeoutPromise
+        ])
+      } finally {
+        clearInterval(stageTimer)
+      }
+
+      // Stage 5 — Preparing personalized report
+      setCurrentStage(5)
+
+      if (!result || !result.success) {
+        throw Object.assign(
+          new Error(result?.message || 'AI analysis did not return a successful result.'),
+          { code: result?.code || 'ERR_AI_ANALYSIS_FAILED' }
+        )
+      }
+
+      // Store result in context for the Report page
+      setCurrentReport(result)
+
+      // Done
+      setCurrentStage(6)
+      setTimeout(() => navigate('/report/demo'), 600)
+
+    } catch (err) {
+      console.error('[AnalyzingPage] Pipeline error:', err)
+      const errCode = err.code || err?.response?.data?.code || 'ERR_UNKNOWN'
+      const errMsg  = err?.response?.data?.message || err.message || 'An unexpected error occurred during analysis.'
+
+      setErrorState({
+        message: errMsg,
+        code:    errCode,
+        suggestion: errCode === 'ERR_AI_BUSY' || errCode === '503'
+          ? 'The AI model is experiencing a momentary demand surge. Please click Retry below.'
+          : errCode === 'ERR_TIMEOUT'
+          ? 'The connection timed out. Please click Retry.'
+          : errCode === 'ERR_GEMINI_NOT_CONFIGURED'
+          ? 'The AI service is not configured. Please contact support or try again later.'
+          : errCode === 'ERR_NO_EXTRACTION'
+          ? 'Go back and scan a product label first.'
+          : 'Please click Retry Analysis below. Your product data has been preserved.'
+      })
+    } finally {
+      isProcessingRef.current = false
     }
+  }, [extractionResult, preferences, setCurrentReport, navigate])
 
-    const stage = STAGES[currentStage]
-    const timeout = setTimeout(() => {
-      setCurrentStage(s => s + 1)
-    }, stage.duration)
+  /* ── Start pipeline once on mount ── */
+  useEffect(() => {
+    runPipeline()
+  }, [runPipeline])
 
-    return () => clearTimeout(timeout)
-  }, [currentStage, navigate])
-
-  // Preview URL from uploaded image (or null if accessed directly)
-  // Use the preview URL already stored in context (avoids duplicate blob URLs)
+  // Preview URL from context
   const previewUrl = imagePreviewUrl
 
   return (
@@ -83,19 +189,19 @@ function AnalyzingPage() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand-500 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-brand-600" />
             </span>
-            <span className="uppercase tracking-wider">Step 3 of 3: AI Processing</span>
+            <span className="uppercase tracking-wider">Step 3 of 3: Personalizing Your Report</span>
           </div>
 
           {/* Heading */}
-          <h1 className="text-3xl md:text-4xl font-extrabold text-brand-900 tracking-tight text-center leading-tight mb-3">
-            Analyzing Your Product
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight text-center leading-tight mb-2">
+            Preparing Your Report
           </h1>
-          <p className="text-slate-500 text-base text-center max-w-md mb-10 leading-relaxed">
-            PARAKH is reading the label and checking trusted evidence to build your report.
+          <p className="text-slate-500 dark:text-slate-400 text-sm text-center max-w-md mb-6 leading-relaxed">
+            PARAKH is reviewing the ingredients against your personal profile.
           </p>
 
           {/* ── Main Processing Card ── */}
-          <div className="w-full bg-white rounded-3xl border border-brand-900/5 shadow-card p-8 md:p-10 relative overflow-hidden">
+          <div className="w-full card p-6 sm:p-8 relative overflow-hidden">
 
             {/* Top shimmer progress bar */}
             <div className="absolute top-0 left-0 right-0 h-1 bg-brand-50 overflow-hidden">
@@ -216,6 +322,11 @@ function AnalyzingPage() {
                           Processing...
                         </div>
                       )}
+                      {status === STATUS.ERROR && (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700 bg-red-50 px-2.5 py-1 rounded-full border border-red-200">
+                          ✕ Failed
+                        </span>
+                      )}
                       {status === STATUS.PENDING && (
                         <span className="text-xs font-medium text-slate-400 px-2 py-0.5">Queued</span>
                       )}
@@ -223,6 +334,48 @@ function AnalyzingPage() {
                   )
                 })}
               </div>
+
+              {/* ── Error State ── */}
+              {errorState && (
+                <div className="w-full max-w-sm mb-5 p-4 rounded-2xl bg-red-50 border border-red-200 text-left">
+                  <p className="text-sm font-bold text-red-800 mb-1">Analysis failed</p>
+                  <p className="text-xs text-red-700 leading-relaxed mb-3">{errorState.message}</p>
+                  <p className="text-xs text-slate-500 italic mb-4">{errorState.suggestion}</p>
+                  <div className="flex flex-wrap gap-2">
+                    {errorState.code === 'ERR_NO_INGREDIENTS_DETECTED' ? (
+                      <>
+                        <button
+                          onClick={() => navigate('/analyze')}
+                          className="text-xs font-semibold px-4 py-1.5 rounded-full bg-brand-600 text-white hover:bg-brand-700 transition-colors"
+                        >
+                          📸 Scan Ingredient Label
+                        </button>
+                        <button
+                          onClick={() => navigate('/analyze', { state: { tab: 'paste' } })}
+                          className="text-xs font-semibold px-4 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
+                        >
+                          ✍️ Enter Manually
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() => runPipeline()}
+                          className="text-xs font-semibold px-4 py-1.5 rounded-full bg-brand-600 text-white hover:bg-brand-700 transition-colors"
+                        >
+                          Retry Analysis
+                        </button>
+                        <button
+                          onClick={() => navigate(-1)}
+                          className="text-xs font-semibold px-4 py-1.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors"
+                        >
+                          Go Back
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Elapsed time notice */}
               <div className="flex items-center gap-2 text-xs text-slate-500 bg-slate-50 border border-slate-200/70 px-4 py-2 rounded-full mb-4">
@@ -252,9 +405,9 @@ function AnalyzingPage() {
           {/* Trust signals */}
           <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs text-slate-500 font-medium">
             {[
-              { icon: '🔬', label: 'PubMed & Peer-Reviewed Sources' },
-              { icon: '🔒', label: 'Encrypted & Private Processing' },
-              { icon: '⚡', label: 'Curved Surface Dewarping' },
+              { icon: '📚', label: 'Verified Public Guidelines' },
+              { icon: '🔒', label: 'Encrypted & Private' },
+              { icon: '🎯', label: 'Personalized to Your Profile' },
             ].map(({ icon, label }) => (
               <div key={label} className="flex items-center gap-1.5">
                 <span>{icon}</span>
