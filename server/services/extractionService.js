@@ -855,8 +855,150 @@ function extractProductAndIngredients(ocrInput) {
   };
 }
 
+/**
+ * mergeExtractions
+ * Combines extraction results from up to 4 images of the same product
+ * (e.g., front label for product/brand + back label for ingredients).
+ * Carefully deduplicates ingredients and preserves the highest-confidence entries.
+ */
+function mergeExtractions(extractions = []) {
+  const valid = (Array.isArray(extractions) ? extractions : []).filter(Boolean);
+  if (valid.length === 0) return extractProductAndIngredients('');
+  if (valid.length === 1) return valid[0];
+
+  // 1. Product identity: prefer entries with confirmed name/brand (often front label)
+  let bestName = null;
+  let bestBrand = null;
+  let bestCategory = 'unknown';
+
+  for (const ext of valid) {
+    const p = ext.product || {};
+    if (!bestName && p.name) bestName = p.name;
+    if (!bestBrand && p.brand) bestBrand = p.brand;
+    if (bestCategory === 'unknown' && p.category && p.category !== 'unknown') {
+      bestCategory = p.category;
+    }
+  }
+
+  // 2. Deduplicate ingredients carefully (normalizing brackets/spacing for comparison only)
+  const normKey = (str) => (str || '')
+    .toLowerCase()
+    .replace(/[\[\]()]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const mergedIngredients = [];
+  const seenMap = new Map(); // normKey -> index in mergedIngredients
+
+  for (const ext of valid) {
+    const list = Array.isArray(ext.ingredients) ? ext.ingredients : [];
+    for (const ing of list) {
+      if (!ing || !ing.name) continue;
+      const key = normKey(ing.name);
+      if (!key) continue;
+
+      if (!seenMap.has(key)) {
+        seenMap.set(key, mergedIngredients.length);
+        mergedIngredients.push({
+          ...ing,
+          position: mergedIngredients.length + 1
+        });
+      } else {
+        // Keep the higher-confidence or verified entry if duplicate appears across images
+        const existingIdx = seenMap.get(key);
+        const existing = mergedIngredients[existingIdx];
+        const newScore = ing.extractionConfidence || 0;
+        const oldScore = existing.extractionConfidence || 0;
+        if ((ing.status === 'verified' && existing.status !== 'verified') || newScore > oldScore) {
+          mergedIngredients[existingIdx] = {
+            ...ing,
+            position: existing.position
+          };
+        }
+      }
+    }
+  }
+
+  // 3. Merge auxiliary arrays & rawText
+  const dedupeStrings = (arrays) => Array.from(new Set(
+    arrays.flat().filter(x => typeof x === 'string' && x.trim().length > 0).map(x => x.trim())
+  ));
+
+  const warnings = dedupeStrings(valid.map(e => e.warnings || []));
+  const claims = dedupeStrings(valid.map(e => e.claims || []));
+  const usage = dedupeStrings(valid.map(e => e.usage || []));
+  const allergens = dedupeStrings(valid.map(e => e.allergens || []));
+
+  const nutritionMap = new Map();
+  for (const ext of valid) {
+    for (const n of (ext.nutrition || [])) {
+      if (n && n.name && !nutritionMap.has(n.name.toLowerCase())) {
+        nutritionMap.set(n.name.toLowerCase(), n);
+      }
+    }
+  }
+  const nutrition = Array.from(nutritionMap.values());
+
+  const rawText = valid
+    .map((e, i) => (e.rawText ? `--- Photo ${i + 1} ---\n${e.rawText}` : ''))
+    .filter(Boolean)
+    .join('\n\n');
+
+  const ocrScores = valid
+    .map(e => e.extractionMetadata?.ocrConfidence)
+    .filter(s => typeof s === 'number');
+  const avgOcrConfidence = ocrScores.length > 0
+    ? Math.round(ocrScores.reduce((a, b) => a + b, 0) / ocrScores.length)
+    : 75;
+
+  const confScores = valid
+    .map(e => e.extractionMetadata?.extractionConfidenceScore)
+    .filter(s => typeof s === 'number');
+  const maxExtConf = confScores.length > 0 ? Math.max(...confScores) : 75;
+
+  const ingredientsDetected = mergedIngredients.length > 0;
+  const rejectedCount = valid.reduce((sum, e) => sum + (e.extractionMetadata?.ingredientsRejectedCount || 0), 0);
+
+  return {
+    product: {
+      name: bestName,
+      brand: bestBrand,
+      category: bestCategory
+    },
+    ingredients: mergedIngredients,
+    ingredientsDetected,
+    ingredientsStatus: ingredientsDetected ? 'detected' : 'ingredients_not_detected',
+    warnings,
+    claims,
+    usage,
+    nutrition,
+    allergens,
+    rawText,
+    extractionMetadata: {
+      source: 'ocr_multi',
+      imagesProcessed: valid.length,
+      ocrConfidence: avgOcrConfidence,
+      extractionConfidenceScore: ingredientsDetected ? maxExtConf : Math.min(maxExtConf, 30),
+      productNameDetected: Boolean(bestName),
+      brandDetected: Boolean(bestBrand),
+      categoryDetected: bestCategory !== 'unknown',
+      ingredientsDetected,
+      ingredientsCount: mergedIngredients.length,
+      ingredientsFoundHeader: valid.some(e => e.extractionMetadata?.ingredientsFoundHeader),
+      ingredientsStatus: ingredientsDetected ? 'detected' : 'ingredients_not_detected',
+      ingredientsRejectedCount: rejectedCount,
+      isComplete: valid.some(e => e.extractionMetadata?.isComplete),
+      lowConfidence: !ingredientsDetected || avgOcrConfidence < 55,
+      uncertainties: ingredientsDetected
+        ? []
+        : ['No ingredient list was detected across the uploaded photos.']
+    }
+  };
+}
+
 module.exports = {
   extractProductAndIngredients,
+  mergeExtractions,
   detectCategory,
   extractBrandAndName,
   parseIngredients,

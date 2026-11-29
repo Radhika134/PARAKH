@@ -11,7 +11,7 @@
 
 const { runQualityAudit } = require('../services/qualityService');
 const { extractText }     = require('../services/ocrService');
-const { extractProductAndIngredients } = require('../services/extractionService');
+const { extractProductAndIngredients, mergeExtractions } = require('../services/extractionService');
 const analysisService     = require('../services/ai/analysisService');
 const analysisVerificationService = require('../services/ai/analysisVerificationService');
 
@@ -100,6 +100,24 @@ async function postOcr(req, res) {
  */
 async function postExtract(req, res) {
   try {
+    // Multi-image extraction merge support (backward-compatible)
+    if (Array.isArray(req.body.ocrResults)) {
+      if (req.body.ocrResults.length === 0) {
+        return res.status(400).json({
+          error: true,
+          code: 'ERR_NO_OCR_DATA',
+          message: 'No OCR data was provided for extraction.',
+          suggestion: 'Please provide at least one OCR result.',
+        });
+      }
+      const perImageExtractions = req.body.ocrResults.map(r => extractProductAndIngredients(r));
+      const mergedResult = mergeExtractions(perImageExtractions);
+      return res.status(200).json({
+        success: true,
+        data: mergedResult,
+      });
+    }
+
     const ocrInput = req.body.ocrResult || req.body;
     if (!ocrInput || (!ocrInput.rawText && typeof ocrInput !== 'string')) {
       return res.status(400).json({

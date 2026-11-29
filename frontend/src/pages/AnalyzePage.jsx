@@ -10,7 +10,15 @@ import { extractProductInfo } from '../services/api'
 function AnalyzePage() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { setImageInput, uploadedImage, imagePreviewUrl, clearImageInput, setExtractionResult } = useAnalysis()
+  const {
+    setImageInput,
+    uploadedImage,
+    uploadedImages,
+    addImageInputs,
+    removeImageInput,
+    clearImageInput,
+    setExtractionResult,
+  } = useAnalysis()
 
   const [activeTab, setActiveTab] = useState(location.state?.tab || 'upload')
   useEffect(() => {
@@ -129,10 +137,11 @@ function AnalyzePage() {
           {/* ── Upload Tab ── */}
           {activeTab === 'upload' && (
             <Dropzone
-              selectedFile={uploadedImage}
-              previewUrl={imagePreviewUrl}
-              onFileSelected={handleFileSelected}
-              onRemove={handleFileRemove}
+              selectedFiles={uploadedImages}
+              onFilesAdded={items => { setCtaError(''); addImageInputs(items) }}
+              onRemoveFile={idOrIdx => removeImageInput(idOrIdx)}
+              onClearAll={clearImageInput}
+              maxFiles={4}
             />
           )}
 
@@ -200,7 +209,7 @@ function AnalyzePage() {
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                       <path d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
-                    Analyze Product
+                    Analyze {uploadedImages.length > 1 ? `${uploadedImages.length} Photos` : 'Product'}
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                       <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>

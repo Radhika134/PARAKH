@@ -64,8 +64,11 @@ export async function extractOcrText(imageFile) {
  * @param {Object} ocrResult — the OCR result object containing rawText & avgConfidence
  * @returns {Promise<{ success: boolean, data: ExtractionResult }>}
  */
-export async function extractProductInfo(ocrResult) {
-  const res = await api.post('/v1/analyze/extract', { ocrResult })
+export async function extractProductInfo(ocrInput) {
+  const payload = Array.isArray(ocrInput)
+    ? { ocrResults: ocrInput }
+    : { ocrResult: ocrInput }
+  const res = await api.post('/v1/analyze/extract', payload)
   return res.data
 }
 

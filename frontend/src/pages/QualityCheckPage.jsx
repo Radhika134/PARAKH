@@ -113,8 +113,12 @@ function QualityCheckPage() {
   const location = useLocation()
   const directExtraction = location.state?.directExtraction
 
-  const { uploadedImage, imagePreviewUrl, setQualityResult, setOcrResult, setExtractionResult } = useAnalysis()
+  const { uploadedImage, uploadedImages, imagePreviewUrl, setQualityResult, setOcrResult, setExtractionResult } = useAnalysis()
+  const activeImages = (uploadedImages && uploadedImages.length > 0)
+    ? uploadedImages
+    : (uploadedImage ? [{ id: 'single', file: uploadedImage, previewUrl: imagePreviewUrl }] : [])
 
+  const [activePreviewIdx, setActivePreviewIdx] = useState(0)
   const [screen, setScreen]         = useState(SCREEN.CHECKING_QUALITY)
   const [qualityData, setQualityData] = useState(null)
   const [ocrData, setOcrData]       = useState(null)
@@ -139,14 +143,14 @@ function QualityCheckPage() {
       return
     }
 
-    if (!uploadedImage) {
+    if (activeImages.length === 0) {
       navigate('/analyze', { replace: true })
       return
     }
     doQualityCheck()
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Quality check ──────────────────────────────────────────────────────────
+  // ── Quality check (supports 1 to 4 images) ─────────────────────────────────
   async function doQualityCheck() {
     setScreen(SCREEN.CHECKING_QUALITY)
     setQualityData(null)
@@ -156,16 +160,47 @@ function QualityCheckPage() {
     setOcrError('')
 
     try {
-      const result = await checkImageQuality(uploadedImage)
-      setQualityData(result)
-      setQualityResult(result)
+      if (activeImages.length <= 1) {
+        const result = await checkImageQuality(activeImages[0].file)
+        setQualityData(result)
+        setQualityResult(result)
 
-      if (result.overallStatus === 'WARNING' || result.hasWarning) {
-        setScreen(SCREEN.QUALITY_WARNING)
-      } else if (result.passed) {
-        setScreen(SCREEN.QUALITY_PASSED)
-      } else {
+        if (result.overallStatus === 'WARNING' || result.hasWarning) {
+          setScreen(SCREEN.QUALITY_WARNING)
+        } else if (result.passed) {
+          setScreen(SCREEN.QUALITY_PASSED)
+        } else {
+          setScreen(SCREEN.QUALITY_FAILED)
+        }
+        return
+      }
+
+      // Multi-image quality check: evaluate each photo, aggregate worst status
+      const results = []
+      for (const img of activeImages) {
+        results.push(await checkImageQuality(img.file))
+      }
+      const anyFailed = results.some(r => !r.passed && r.overallStatus !== 'WARNING' && !r.hasWarning)
+      const anyWarning = results.some(r => r.overallStatus === 'WARNING' || r.hasWarning)
+      const avgScore = Math.round(results.reduce((s, r) => s + (r.qualityScore || 0), 0) / results.length)
+      const primary = results.find(r => !r.passed) || results[0]
+      const aggregated = {
+        ...primary,
+        qualityScore: avgScore,
+        passed: !anyFailed,
+        hasWarning: anyWarning,
+        overallStatus: anyFailed ? 'FAILED' : anyWarning ? 'WARNING' : 'PASSED',
+        perImageResults: results,
+      }
+      setQualityData(aggregated)
+      setQualityResult(aggregated)
+
+      if (anyFailed) {
         setScreen(SCREEN.QUALITY_FAILED)
+      } else if (anyWarning) {
+        setScreen(SCREEN.QUALITY_WARNING)
+      } else {
+        setScreen(SCREEN.QUALITY_PASSED)
       }
     } catch (err) {
       console.error('[QualityCheckPage] quality check error:', err)
@@ -174,28 +209,68 @@ function QualityCheckPage() {
     }
   }
 
-  // ── OCR & Phase 4 Extraction ────────────────────────────────────────────────
+  // ── OCR & Phase 4 Extraction (supports 1 to 4 images) ──────────────────────
   async function doOcr() {
     setScreen(SCREEN.RUNNING_OCR)
     setOcrError('')
     setExtractionData(null)
 
     try {
-      const result = await extractOcrText(uploadedImage)
-      setOcrData(result)
-      setOcrResult(result)
+      if (activeImages.length <= 1) {
+        const result = await extractOcrText(activeImages[0].file)
+        setOcrData(result)
+        setOcrResult(result)
 
-      // If OCR succeeded, run Phase 4 Category-Aware Extraction
-      if (result && result.success) {
+        if (result && result.success) {
+          setIsExtracting(true)
+          try {
+            const extractedResponse = await extractProductInfo(result)
+            if (extractedResponse?.success) {
+              setExtractionData(extractedResponse.data)
+              setExtractionResult(extractedResponse.data)
+            }
+          } catch (extractErr) {
+            console.error('[QualityCheckPage] Extraction service error:', extractErr)
+          } finally {
+            setIsExtracting(false)
+          }
+        }
+
+        setScreen(SCREEN.OCR_DONE)
+        return
+      }
+
+      // Multi-image OCR: extract text from each photo, then merge via backend
+      const ocrResults = []
+      for (const img of activeImages) {
+        ocrResults.push(await extractOcrText(img.file))
+      }
+      const anySuccess = ocrResults.some(r => r && r.success)
+      const combinedRawText = ocrResults
+        .map((r, i) => (r?.rawText ? `--- Photo ${i + 1} ---\n${r.rawText}` : ''))
+        .filter(Boolean)
+        .join('\n\n')
+      const avgConf = Math.round(ocrResults.reduce((s, r) => s + (r?.avgConfidence || 0), 0) / ocrResults.length)
+      const combinedOcr = {
+        success: anySuccess,
+        rawText: combinedRawText,
+        wordCount: ocrResults.reduce((s, r) => s + (r?.wordCount || 0), 0),
+        charCount: combinedRawText.length,
+        avgConfidence: avgConf,
+      }
+      setOcrData(combinedOcr)
+      setOcrResult(combinedOcr)
+
+      if (anySuccess) {
         setIsExtracting(true)
         try {
-          const extractedResponse = await extractProductInfo(result)
+          const extractedResponse = await extractProductInfo(ocrResults)
           if (extractedResponse?.success) {
             setExtractionData(extractedResponse.data)
             setExtractionResult(extractedResponse.data)
           }
         } catch (extractErr) {
-          console.error('[QualityCheckPage] Extraction service error:', extractErr)
+          console.error('[QualityCheckPage] Multi-extraction service error:', extractErr)
         } finally {
           setIsExtracting(false)
         }
@@ -204,7 +279,6 @@ function QualityCheckPage() {
       setScreen(SCREEN.OCR_DONE)
     } catch (err) {
       console.error('[QualityCheckPage] OCR error:', err)
-      // Show error inline without losing the quality-passed state
       setOcrError(friendlyNetworkError(err))
       setScreen(SCREEN.QUALITY_PASSED)
     }
@@ -262,7 +336,8 @@ function QualityCheckPage() {
   }
 
   const checkRows  = getCheckRows(qualityData)
-  const previewUrl = imagePreviewUrl
+  const previewUrl = activeImages[activePreviewIdx]?.previewUrl || imagePreviewUrl
+  const activeFile = activeImages[activePreviewIdx]?.file || uploadedImage
 
   // ── Status chip on image ───────────────────────────────────────────────────
   function ImageChip() {
@@ -371,14 +446,34 @@ function QualityCheckPage() {
               <ImageChip />
             </div>
 
+            {/* Multi-image selector strip */}
+            {activeImages.length > 1 && (
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                {activeImages.map((img, idx) => (
+                  <button
+                    key={img.id || idx}
+                    type="button"
+                    onClick={() => setActivePreviewIdx(idx)}
+                    className={`w-14 h-14 rounded-xl overflow-hidden border-2 shrink-0 transition-all ${
+                      activePreviewIdx === idx
+                        ? 'border-brand-700 ring-2 ring-brand-500/30'
+                        : 'border-slate-200 opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    <img src={img.previewUrl} alt={`Photo ${idx + 1}`} className="w-full h-full object-cover" />
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* File info */}
-            {uploadedImage && (
+            {activeFile && (
               <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-100 text-xs text-slate-500">
                 <svg className="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
                   <path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                <span className="font-medium text-slate-700 truncate">{uploadedImage.name}</span>
-                <span className="ml-auto shrink-0 text-slate-400">{(uploadedImage.size / 1024).toFixed(0)} KB</span>
+                <span className="font-medium text-slate-700 truncate">{activeFile.name}</span>
+                <span className="ml-auto shrink-0 text-slate-400">{(activeFile.size / 1024).toFixed(0)} KB</span>
               </div>
             )}
           </div>

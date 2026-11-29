@@ -1,53 +1,89 @@
 import { createContext, useContext, useState } from 'react'
 
+const MAX_IMAGES = 4
+
 /**
  * AnalysisContext
  * Holds the state for the active product analysis flow.
- *
- * Fields:
- *   uploadedImage   — the File object selected or captured by the user (or null)
- *   imagePreviewUrl — blob URL string for displaying the image in UI (or null)
- *   qualityResult   — quality-check result object from backend (or null) [Phase 3]
- *   ocrResult       — OCR extraction result from backend (or null) [Phase 3]
- *   currentReport   — the final AI-generated report (or null) [Phase 7]
+ * Supports 1 to 4 images of the same product while keeping single-image
+ * `uploadedImage` and `imagePreviewUrl` properties backward-compatible.
  */
-
 const AnalysisContext = createContext(null)
 
 export function AnalysisProvider({ children }) {
-  const [uploadedImage, setUploadedImage] = useState(null)
-  const [imagePreviewUrl, setImagePreviewUrl] = useState(null)
+  const [uploadedImages, setUploadedImages] = useState([]) // [{ id, file, previewUrl }]
   const [qualityResult, setQualityResult] = useState(null)
-  const [ocrResult, setOcrResult] = useState(null)   // Phase 3
-  const [extractionResult, setExtractionResult] = useState(null)   // Phase 4
-  const [currentReport, setCurrentReport] = useState(null)   // Phase 7
-  const [selectedIngredient, setSelectedIngredient] = useState(null)   // Phase 8: ingredient drill-down
+  const [ocrResult, setOcrResult] = useState(null)
+  const [extractionResult, setExtractionResult] = useState(null)
+  const [currentReport, setCurrentReport] = useState(null)
+  const [selectedIngredient, setSelectedIngredient] = useState(null)
+
+  // Backward-compatible primary image accessors
+  const uploadedImage = uploadedImages[0]?.file || null
+  const imagePreviewUrl = uploadedImages[0]?.previewUrl || null
 
   /**
-   * setImageInput — convenience function that sets both the File and its
-   * preview blob URL together. This keeps the two values in sync.
-   *
-   * @param {File}   file       - The selected/captured File object
-   * @param {string} previewUrl - Blob URL (from URL.createObjectURL)
+   * setImageInput — replaces all images with a single File + previewUrl.
+   * Preserves full backward compatibility with single-image & camera callers.
    */
   function setImageInput(file, previewUrl) {
-    // Revoke the old preview URL to avoid memory leaks
-    if (imagePreviewUrl) {
-      URL.revokeObjectURL(imagePreviewUrl)
-    }
-    setUploadedImage(file)
-    setImagePreviewUrl(previewUrl)
+    setUploadedImages(prev => {
+      prev.forEach(item => {
+        if (item.previewUrl && item.previewUrl !== previewUrl) {
+          URL.revokeObjectURL(item.previewUrl)
+        }
+      })
+      if (!file) return []
+      return [{ id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, file, previewUrl }]
+    })
   }
 
   /**
-   * clearImageInput — remove the selected image and clean up the blob URL.
+   * addImageInputs — appends one or more { file, previewUrl } items up to MAX_IMAGES (4).
+   */
+  function addImageInputs(items = []) {
+    if (!Array.isArray(items) || items.length === 0) return
+    setUploadedImages(prev => {
+      const remaining = Math.max(0, MAX_IMAGES - prev.length)
+      const toAdd = items.slice(0, remaining).map(item => ({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        file: item.file,
+        previewUrl: item.previewUrl,
+      }))
+      // Revoke any excess preview URLs that won't be stored
+      items.slice(remaining).forEach(item => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl)
+      })
+      return [...prev, ...toAdd]
+    })
+  }
+
+  /**
+   * removeImageInput — removes an image by index or id and revokes its blob URL.
+   */
+  function removeImageInput(indexOrId) {
+    setUploadedImages(prev => {
+      const next = prev.filter((item, idx) => {
+        const match = typeof indexOrId === 'number' ? idx === indexOrId : item.id === indexOrId
+        if (match && item.previewUrl) {
+          URL.revokeObjectURL(item.previewUrl)
+        }
+        return !match
+      })
+      return next
+    })
+  }
+
+  /**
+   * clearImageInput — removes all selected images and revokes their blob URLs.
    */
   function clearImageInput() {
-    if (imagePreviewUrl) {
-      URL.revokeObjectURL(imagePreviewUrl)
-    }
-    setUploadedImage(null)
-    setImagePreviewUrl(null)
+    setUploadedImages(prev => {
+      prev.forEach(item => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl)
+      })
+      return []
+    })
   }
 
   /**
@@ -63,39 +99,26 @@ export function AnalysisProvider({ children }) {
   }
 
   const value = {
-    // Image input (set by Dropzone or CameraScanner)
+    uploadedImages,
     uploadedImage,
     imagePreviewUrl,
     setImageInput,
+    addImageInputs,
+    removeImageInput,
     clearImageInput,
-
-    // Legacy setter (kept for backwards compatibility with QualityCheckPage Phase 1)
-    setUploadedImage,
-
-    // Quality check result (set in Phase 3)
+    setUploadedImage: (file) => setImageInput(file, file ? URL.createObjectURL(file) : null),
     qualityResult,
     setQualityResult,
-
-    // OCR result (set in Phase 3)
     ocrResult,
     setOcrResult,
-
-    // Extraction result (set in Phase 4)
     extractionResult,
     setExtractionResult,
-
-    // Final report (set in Phase 7)
     currentReport,
     setCurrentReport,
-
-    // Ingredient drill-down (Phase 8) — set when user clicks "View Details" on an ingredient
     selectedIngredient,
     setSelectedIngredient,
-
-    // Full reset
     resetAnalysis,
   }
-
 
   return (
     <AnalysisContext.Provider value={value}>
@@ -104,7 +127,6 @@ export function AnalysisProvider({ children }) {
   )
 }
 
-// Custom hook — components import this instead of useContext + AnalysisContext
 export function useAnalysis() {
   return useContext(AnalysisContext)
 }
