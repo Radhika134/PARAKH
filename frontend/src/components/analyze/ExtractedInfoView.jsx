@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import { usePreferences } from '../../context/PreferenceContext'
 
 /**
  * ExtractedInfoView — Full-width, consumer-friendly ingredient review screen.
@@ -12,6 +14,7 @@ export default function ExtractedInfoView({
   onStartOver,
   onManualEntry,
 }) {
+  const { preferences } = usePreferences()
   const [ingredientFilter, setIngredientFilter] = useState('')
   const [ingredients, setIngredients] = useState(data?.ingredients || [])
   const [editingIdx, setEditingIdx] = useState(null)
@@ -21,6 +24,9 @@ export default function ExtractedInfoView({
   const [confirmProceed, setConfirmProceed] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const [showImageModal, setShowImageModal] = useState(false)
+  const [editingIdentity, setEditingIdentity] = useState(false)
+  const [productNameInput, setProductNameInput] = useState(data?.product?.name || '')
+  const [brandInput, setBrandInput] = useState(data?.product?.brand || '')
 
   if (!data) return null
 
@@ -35,13 +41,40 @@ export default function ExtractedInfoView({
   } = data
 
   const category = product.category || 'unknown'
-  const productName = product.name || 'Product Name Unconfirmed'
+  const categoryFallbackName = {
+    food: 'Unidentified Food Product',
+    skincare: 'Unidentified Skincare Product',
+    supplements: 'Unidentified Dietary Supplement',
+    unknown: 'Unidentified Product',
+  }[category] || 'Unidentified Product'
+
+  const confirmedProductName = productNameInput.trim() || categoryFallbackName
+  const confirmedBrand = brandInput.trim() || null
+  const identityConfirmed = Boolean(productNameInput.trim())
   const confidenceScore = extractionMetadata.extractionConfidenceScore ?? 75
   const ocrConfidence = extractionMetadata.ocrConfidence ?? 75
   const ingredientsRejectedCount = extractionMetadata.ingredientsRejectedCount ?? 0
   const ingredientsDetected = extractionMetadata.ingredientsDetected && ingredients.length > 0
 
   const isUnreliable = !ingredientsDetected || ingredients.length === 0 || confidenceScore <= 35
+
+  const relevantPrefSummary = useMemo(() => {
+    const items = []
+    if ((category === 'skincare' || category === 'unknown') && preferences?.skin_type) {
+      items.push(`${preferences.skin_type} Skin`)
+    }
+    if (category === 'skincare' || category === 'unknown') {
+      (preferences?.skin_concerns || []).forEach(c => items.push(c))
+    }
+    (preferences?.sensitivities_list || []).forEach(s => items.push(s))
+    ;(preferences?.allergies || []).forEach(a => items.push(`Allergy: ${a}`))
+    if (category !== 'skincare') {
+      (preferences?.dietary_preferences || []).forEach(d => items.push(d))
+    }
+    ;(preferences?.avoid_ingredients || []).forEach(x => items.push(`Avoid: ${x}`))
+    ;(preferences?.activeTags || []).forEach(t => items.push(t))
+    return Array.from(new Set(items))
+  }, [category, preferences])
 
   const handleRemove = (idxToRemove) => {
     setIngredients(prev => prev.filter((_, i) => i !== idxToRemove))
@@ -80,9 +113,14 @@ export default function ExtractedInfoView({
 
   const handleProceed = () => {
     if (onProceed) {
-      // Always submit the COMPLETE confirmed ingredient list, not just visible rows
+      // Always submit the COMPLETE confirmed ingredient list & confirmed product identity
       const updatedData = {
         ...data,
+        product: {
+          ...product,
+          name: productNameInput.trim() || null,
+          brand: confirmedBrand,
+        },
         ingredients,
         extractionMetadata: {
           ...extractionMetadata,
@@ -166,47 +204,87 @@ export default function ExtractedInfoView({
         </div>
       )}
 
-      {/* ── Compact Product Header (Thumbnail + Name + Category + Image Quality) ── */}
-      <div className="bg-white rounded-3xl border border-brand-900/10 shadow-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4 min-w-0">
-          {imagePreviewUrl && (
-            <button
-              type="button"
-              onClick={() => setShowImageModal(true)}
-              className="w-16 h-16 rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0 hover:opacity-95 transition-opacity relative group"
-              title="Click to preview full image"
-            >
-              <img src={imagePreviewUrl} alt="Label preview" className="w-full h-full object-cover" />
-              <span className="absolute inset-0 bg-brand-950/45 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[10px] font-bold transition-opacity">
-                Preview
-              </span>
-            </button>
-          )}
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-semibold border border-brand-200/80">
-                {categoryLabel}
-              </span>
-              {qualityData?.qualityScore != null && (
-                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200/70">
-                  Image Quality: {qualityData.qualityScore}%
+      {/* ── Compact Product Header (Thumbnail + Name + Category + Identity Correction) ── */}
+      <div className="bg-white rounded-3xl border border-brand-900/10 shadow-card p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            {imagePreviewUrl && (
+              <button
+                type="button"
+                onClick={() => setShowImageModal(true)}
+                className="w-16 h-16 rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0 hover:opacity-95 transition-opacity relative group"
+                title="Click to preview full image"
+              >
+                <img src={imagePreviewUrl} alt="Label preview" className="w-full h-full object-cover" />
+                <span className="absolute inset-0 bg-brand-950/45 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[10px] font-bold transition-opacity">
+                  Preview
                 </span>
-              )}
-            </div>
-            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 truncate mt-1">
-              {productName}
-            </h2>
-            {product.brand && (
-              <p className="text-xs text-slate-500 truncate mt-0.5">{product.brand}</p>
+              </button>
             )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-semibold border border-brand-200/80">
+                  {categoryLabel}
+                </span>
+                {!identityConfirmed && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-medium border border-amber-200">
+                    Identity Unconfirmed
+                  </span>
+                )}
+                {qualityData?.qualityScore != null && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200/70">
+                    Image Quality: {qualityData.qualityScore}%
+                  </span>
+                )}
+              </div>
+              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 truncate mt-1">
+                {confirmedProductName}
+              </h2>
+              <p className="text-xs text-slate-500 truncate mt-0.5">
+                {confirmedBrand ? confirmedBrand : 'Brand not detected on label'}
+                {' · '}
+                <button
+                  type="button"
+                  onClick={() => setEditingIdentity(v => !v)}
+                  className="text-brand-700 font-semibold hover:underline"
+                >
+                  {editingIdentity ? 'Done' : 'Edit product / brand'}
+                </button>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 self-start sm:self-center">
+            <span><strong className="text-slate-900 font-bold">{ingredients.length}</strong> ingredients</span>
+            <span className="text-slate-300">|</span>
+            <span>Label clarity: <strong className="text-brand-800 font-bold">{ocrConfidence}%</strong></span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 self-start sm:self-center">
-          <span><strong className="text-slate-900 font-bold">{ingredients.length}</strong> ingredients</span>
-          <span className="text-slate-300">|</span>
-          <span>Label clarity: <strong className="text-brand-800 font-bold">{ocrConfidence}%</strong></span>
-        </div>
+        {editingIdentity && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-slate-100">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Product Name</label>
+              <input
+                type="text"
+                value={productNameInput}
+                onChange={e => setProductNameInput(e.target.value)}
+                placeholder="e.g. Radiance Niacinamide Serum"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-600"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 mb-1">Brand Name (Optional)</label>
+              <input
+                type="text"
+                value={brandInput}
+                onChange={e => setBrandInput(e.target.value)}
+                placeholder="e.g. Verdant Botanicals"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-xs sm:text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-600"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Full-Width Ingredient Review Card ── */}
@@ -409,6 +487,31 @@ export default function ExtractedInfoView({
 
       {/* ── Confirmation & Analyze CTA ── */}
       <div className="bg-white rounded-3xl border border-brand-900/10 shadow-card p-5 sm:p-6 space-y-4">
+        {/* Compact Pre-Analysis Personalization Status */}
+        {!isUnreliable && (
+          relevantPrefSummary.length > 0 ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-2xl bg-brand-50/70 border border-brand-200/80 text-xs">
+              <div className="text-slate-700">
+                <strong className="text-brand-900">Personalization Active:</strong>{' '}
+                {relevantPrefSummary.slice(0, 4).join(', ')}
+                {relevantPrefSummary.length > 4 ? ` + ${relevantPrefSummary.length - 4} more` : ''}
+              </div>
+              <Link to="/personalize" className="text-brand-700 font-semibold hover:underline shrink-0">
+                Edit Preferences →
+              </Link>
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-xs">
+              <div className="text-amber-900">
+                <strong>No relevant preferences set:</strong> Set your profile for a personalized suitability verdict, or continue with a general assessment.
+              </div>
+              <Link to="/personalize" className="text-brand-800 font-bold hover:underline shrink-0">
+                Set Preferences →
+              </Link>
+            </div>
+          )
+        )}
+
         {!isUnreliable && (
           <label className={`flex items-start gap-3 cursor-pointer p-3.5 rounded-2xl border transition-colors text-xs ${
             confirmProceed

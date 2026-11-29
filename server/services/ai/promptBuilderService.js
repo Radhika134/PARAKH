@@ -39,9 +39,13 @@ CRITICAL OPERATIONAL RULES:
    - Do NOT infer dosage, exposure frequency, or systemic toxicity unless explicitly stated in the supplied data.
 
 5. INTEGRATED PERSONALIZATION:
-   - Evaluate explicitly supplied user preferences (sensitivities, dietary restrictions, watchlist).
-   - If a preference matches an extracted ingredient (or its canonical alias), generate a clear, factual insight in personalized_insights.
-   - If no preferences are provided, generate an objective, general evidence-based analysis without assuming personal health conditions.
+   - Evaluate ONLY the category-relevant user preferences supplied in Section 4 (skin type, skin concerns, sensitivities, allergies, avoidance watchlist, dietary preferences).
+   - Answer directly: "Is this product right for this user?"
+   - When relevant preferences are present, personalize ingredient explanations and preference_relation (e.g., "Glycerin may support your hydration goals because your saved profile indicates dry skin") instead of repeating generic descriptions.
+   - Never allow general benefits to override confirmed known-allergen or explicit avoidance conflicts (those must be NOT_RECOMMENDED).
+   - Distinguish between: Known allergy conflicts, Possible sensitivity considerations, Personal preference conflicts, Potential benefits, and Insufficient information.
+   - Do NOT classify ingredients as harmful merely because they are synthetic, preservatives, or unfamiliar.
+   - If no relevant preferences are provided, set alignment_status to "GENERAL" and provide an objective, general evidence-based analysis without falsely claiming personalization.
 
 6. UNCERTAINTY DECLARATION:
    - Explicitly declare any OCR ambiguities, low confidence scores, or missing regulatory evidence in uncertainty_declaration.
@@ -152,7 +156,7 @@ CRITICAL OPERATIONAL RULES:
     }
 
     // ── SECTION 4: User Personalization Preferences ──
-    sections.push('\n=== SECTION 4: USER PERSONALIZATION PROFILE (USER PROVIDED) ===');
+    sections.push('\n=== SECTION 4: USER PERSONALIZATION PROFILE (CATEGORY-RELEVANT) ===');
     const hasPrefs = Boolean(preferences.skin_type) ||
                      (preferences.skin_concerns && preferences.skin_concerns.length > 0) ||
                      (preferences.sensitivities && preferences.sensitivities.length > 0) ||
@@ -172,25 +176,26 @@ CRITICAL OPERATIONAL RULES:
         sections.push(`Sensitivities: ${preferences.sensitivities.join(', ')}`);
       }
       if (preferences.allergies && preferences.allergies.length > 0) {
-        sections.push(`Allergies: ${preferences.allergies.join(', ')}`);
+        sections.push(`Known Allergies (CRITICAL — prioritize conflicts): ${preferences.allergies.join(', ')}`);
       }
       if (preferences.dietary_preferences && preferences.dietary_preferences.length > 0) {
         sections.push(`Dietary Preferences: ${preferences.dietary_preferences.join(', ')}`);
       }
       if (preferences.activeTags && preferences.activeTags.length > 0) {
-        sections.push(`Watchlist / Preference Tags: ${preferences.activeTags.join(', ')}`);
+        sections.push(`Watchlist / Personal Goals: ${preferences.activeTags.join(', ')}`);
       }
       if (preferences.avoidIngredients && preferences.avoidIngredients.length > 0) {
-        sections.push(`Ingredients to Avoid: ${preferences.avoidIngredients.join(', ')}`);
+        sections.push(`Ingredients to Avoid (CRITICAL — explicit avoidance): ${preferences.avoidIngredients.join(', ')}`);
       }
       if (deterministicMatches && deterministicMatches.length > 0) {
         sections.push('\n[DETERMINISTIC BACKEND PREFERENCE MATCHES FOUND]:');
         deterministicMatches.forEach((m) => {
-          sections.push(`  - Matched Ingredient: "${m.ingredient}" matches preference "${m.preference}" (${m.reason})`);
+          sections.push(`  - [${(m.matchType || 'preference').toUpperCase()}] Ingredient "${m.ingredient}" matches "${m.preference}" (${m.reason})`);
         });
       }
+      sections.push('\nPersonalization Guidance: Answer (1) What is this product, (2) Which user preferences apply, (3) Does it align with those preferences, (4) Why it may work for this user, (5) Which ingredients conflict, (6) What to consider before using it, (7) What evidence/info is missing. Personalize all_ingredients[].preference_relation and avoid repetitive generic filler.');
     } else {
-      sections.push('No personalized preferences set by user. Provide a general, evidence-backed product intelligence report (set alignment_status to "GENERAL").');
+      sections.push('No relevant personalized preferences provided for this product category. Provide an objective general formulation analysis and set alignment_status to "GENERAL". Do NOT claim this report is personalized.');
     }
 
     // ── SECTION 5: Output Schema Contract ──

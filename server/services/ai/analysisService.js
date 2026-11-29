@@ -214,27 +214,59 @@ class AnalysisService {
   }
 
   /**
-   * Deterministic matching for exact/alias-based avoidance and allergen checks.
+   * Filters normalized preferences to only those relevant to the product category.
+   * Prevents skincare-specific criteria from being applied to food/supplements.
+   */
+  getRelevantPreferencesForCategory(preferences = {}, category = 'unknown') {
+    const cat = (category || 'unknown').toLowerCase();
+    const relevantPrefs = {
+      skin_type: cat === 'skincare' || cat === 'unknown' ? (preferences.skin_type || '') : '',
+      skin_concerns: cat === 'skincare' || cat === 'unknown' ? (preferences.skin_concerns || []) : [],
+      sensitivities: preferences.sensitivities || [],
+      dietary_preferences: cat === 'skincare' ? [] : (preferences.dietary_preferences || []),
+      allergies: preferences.allergies || [],
+      activeTags: preferences.activeTags || [],
+      avoidIngredients: preferences.avoidIngredients || []
+    };
+
+    const preferencesConsideredList = [];
+    if (relevantPrefs.skin_type) preferencesConsideredList.push(`${relevantPrefs.skin_type} Skin`);
+    relevantPrefs.skin_concerns.forEach(c => preferencesConsideredList.push(c));
+    relevantPrefs.sensitivities.forEach(s => preferencesConsideredList.push(s));
+    relevantPrefs.allergies.forEach(a => preferencesConsideredList.push(`Allergy: ${a}`));
+    relevantPrefs.dietary_preferences.forEach(d => preferencesConsideredList.push(d));
+    relevantPrefs.avoidIngredients.forEach(x => preferencesConsideredList.push(`Avoid: ${x}`));
+    relevantPrefs.activeTags.forEach(t => preferencesConsideredList.push(t));
+
+    return {
+      relevantPrefs,
+      preferencesConsideredList: Array.from(new Set(preferencesConsideredList)),
+      hasRelevantPrefs: preferencesConsideredList.length > 0
+    };
+  }
+
+  /**
+   * Deterministic matching for exact/alias-based avoidance, allergen, sensitivity, and dietary checks.
    * Identifies clear conflicts without relying on LLM guesswork.
    *
    * @param {Array} ingredients - Normalized ingredient objects
-   * @param {Object} preferences - Normalized preferences
-   * @param {Array} canonicalMap - Matched canonical records
+   * @param {Object} preferences - Category-relevant normalized preferences
+   * @param {Map} canonicalMap - Matched canonical records
    * @returns {Array} List of deterministic match objects
    */
   findDeterministicMatches(ingredients, preferences, canonicalMap = new Map()) {
     const matches = [];
-    const allAvoidRules = [
-      ...preferences.avoidIngredients,
-      ...(preferences.allergies || []),
-      ...preferences.activeTags,
-      ...preferences.sensitivities,
-      ...preferences.dietary_preferences
+    const typedRules = [
+      ...(preferences.allergies || []).map(rule => ({ rule, matchType: 'allergy' })),
+      ...(preferences.avoidIngredients || []).map(rule => ({ rule, matchType: 'avoidance' })),
+      ...(preferences.sensitivities || []).map(rule => ({ rule, matchType: 'sensitivity' })),
+      ...(preferences.activeTags || []).map(rule => ({ rule, matchType: 'sensitivity' })),
+      ...(preferences.dietary_preferences || []).map(rule => ({ rule, matchType: 'dietary' })),
     ];
 
-    if (allAvoidRules.length === 0) return matches;
+    if (typedRules.length === 0) return matches;
 
-    // Common patterns for sensitivities and dietary quick tags
+    // Common patterns for allergens, sensitivities, and dietary quick tags
     const RULE_PATTERNS = {
       'fragrance-free': ['fragrance', 'parfum', 'aroma', 'synthetic fragrance'],
       'fragrance': ['fragrance', 'parfum', 'aroma', 'synthetic fragrance'],
@@ -242,14 +274,23 @@ class AnalysisService {
       'parabens': ['methylparaben', 'propylparaben', 'butylparaben', 'ethylparaben', 'paraben'],
       'sulfate-free': ['sodium lauryl sulfate', 'sodium laureth sulfate', 'sls', 'sles', 'sulfate', 'sulphate'],
       'alcohol-free': ['alcohol denat', 'ethanol', 'isopropyl alcohol', 'sd alcohol'],
+      'silicone-free': ['dimethicone', 'cyclopentasiloxane', 'cyclomethicone', 'amodimethicone', 'siloxane'],
+      'essential oils': ['essential oil', 'lavender', 'tea tree', 'eucalyptus', 'peppermint', 'rosemary', 'linalool', 'limonene', 'geraniol', 'citronellol'],
+      'tree nuts': ['almond', 'walnut', 'cashew', 'hazelnut', 'pistachio', 'macadamia', 'shea', 'argan', 'prunus amygdalus'],
+      'soy': ['soy', 'soya', 'soybean', 'glycine soja', 'soy lecithin', 'ins 322'],
+      'dairy': ['milk', 'milk solids', 'whey', 'casein', 'lactose'],
+      'gluten': ['wheat', 'wheat flour', 'gluten', 'barley', 'rye'],
+      'lanolin': ['lanolin'],
+      'salicylates': ['salicylic acid', 'salicylate', 'willow bark'],
       'gluten-free': ['wheat', 'wheat flour', 'gluten', 'barley', 'rye'],
       'milk-free': ['milk', 'milk solids', 'whey', 'casein', 'lactose'],
       'dairy-free': ['milk', 'milk solids', 'whey', 'casein', 'lactose'],
-      'soy-free': ['soy', 'soya', 'soy lecithin', 'ins 322'],
+      'soy-free': ['soy', 'soya', 'soybean', 'soy lecithin', 'ins 322'],
       'nut-free': ['peanut', 'almond', 'walnut', 'cashew', 'hazelnut', 'pistachio']
     };
 
-    for (const rule of allAvoidRules) {
+    const seenPairs = new Set();
+    for (const { rule, matchType } of typedRules) {
       const lowerRule = rule.toLowerCase().trim();
       const targetKeywords = RULE_PATTERNS[lowerRule] || [lowerRule];
 
@@ -277,12 +318,21 @@ class AnalysisService {
         }
 
         if (isMatched) {
-          matches.push({
-            ingredient: ing.name,
-            preference: rule,
-            matchedKeyword,
-            reason: `Matches avoidance rule "${rule}" based on ingredient name or alias.`
-          });
+          const pairKey = `${lowerName}::${lowerRule}`;
+          if (!seenPairs.has(pairKey)) {
+            seenPairs.add(pairKey);
+            matches.push({
+              ingredient: ing.name,
+              preference: rule,
+              matchType,
+              matchedKeyword,
+              reason: matchType === 'allergy'
+                ? `Confirmed allergen match for "${rule}" based on ingredient name or alias.`
+                : matchType === 'avoidance'
+                ? `Matches your explicit avoidance watchlist item "${rule}".`
+                : `Matches your "${rule}" preference based on ingredient name or alias.`
+            });
+          }
         }
       }
     }
@@ -382,8 +432,13 @@ class AnalysisService {
    * @param {Object} extraction - Normalized product info
    * @returns {Object} Verified and structured report object
    */
-  verifyAndGroundAnalysis(rawAnalysis, validEvidenceMap, ingredientCoverage, deterministicMatches, extraction) {
+  verifyAndGroundAnalysis(rawAnalysis, validEvidenceMap, ingredientCoverage, deterministicMatches, extraction, personalizationContext = {}) {
     const raw = rawAnalysis || {};
+    const {
+      hasRelevantPrefs = false,
+      preferencesConsideredList = [],
+      relevantPrefs = null
+    } = personalizationContext;
 
     // 1. Rebuild evidence_citations from validated backend evidence only
     const verifiedCitations = [];
@@ -481,9 +536,9 @@ class AnalysisService {
       const cleanIds = cleanEvidenceIds(geminiIng.evidenceIds || coverage.evidenceIds);
       const evidenceStatus = cleanIds.length > 0 ? 'SUPPORTED' : 'INSUFFICIENT_EVIDENCE';
 
-      const prefFlags = Array.isArray(geminiIng.preferenceFlags) ? geminiIng.preferenceFlags : [];
-      // Add deterministic matches for this ingredient
-      deterministicMatches.filter(m => m.ingredient.toLowerCase() === lower).forEach(m => {
+      const prefFlags = Array.isArray(geminiIng.preferenceFlags) ? [...geminiIng.preferenceFlags] : [];
+      const matchedForIng = deterministicMatches.filter(m => m.ingredient.toLowerCase() === lower);
+      matchedForIng.forEach(m => {
         if (!prefFlags.includes(m.preference)) prefFlags.push(m.preference);
       });
 
@@ -495,14 +550,34 @@ class AnalysisService {
         uncertainties.push('Label text clarity was low for this item.');
       }
 
+      // Deterministic preference relation when Gemini omits it
+      let prefRelation = geminiIng.preference_relation || null;
+      if (!prefRelation && matchedForIng.length > 0) {
+        const primary = matchedForIng[0];
+        if (primary.matchType === 'allergy') {
+          prefRelation = `Known allergy conflict with "${primary.preference}".`;
+        } else if (primary.matchType === 'avoidance') {
+          prefRelation = `Conflicts with your explicit avoidance item "${primary.preference}".`;
+        } else if (primary.matchType === 'dietary') {
+          prefRelation = `Dietary preference consideration: ${primary.preference}.`;
+        } else {
+          prefRelation = `Sensitivity consideration matching "${primary.preference}".`;
+        }
+      }
+
+      // Concise, non-repetitive fallback explanation
+      const fallbackExplanation = evidenceStatus === 'SUPPORTED'
+        ? `${ing.name}${geminiIng.role ? ` (${geminiIng.role})` : ''} is present on the label with supporting reference coverage.`
+        : `${ing.name} is listed on the product label; published reference coverage is limited.`;
+
       return {
         name: ing.name,
         originalText: ing.originalText || ing.name,
         role: geminiIng.role || null,
-        explanation: geminiIng.explanation || (evidenceStatus === 'SUPPORTED' ? 'Identified with verified reference support.' : 'Identified on the product label; limited reference details available.'),
+        explanation: geminiIng.explanation || fallbackExplanation,
         benefits: geminiIng.benefits || null,
         concerns: geminiIng.concerns || null,
-        preference_relation: geminiIng.preference_relation || (prefFlags.length > 0 ? `Matches your preference: ${prefFlags.join(', ')}` : null),
+        preference_relation: prefRelation,
         evidenceStatus,
         evidenceIds: cleanIds,
         preferenceFlags: prefFlags,
@@ -551,29 +626,79 @@ class AnalysisService {
 
     // 7. Personalized Assessment (top-level product suitability verdict)
     const rawAssess = raw.personalized_assessment || {};
-    const hasConflict = insights.some(i => i.type === 'WARNING') || deterministicMatches.length > 0;
-    const defaultStatus = hasConflict ? 'CAUTION' : 'GENERAL';
+    const hasCriticalConflict = deterministicMatches.some(
+      m => m.matchType === 'allergy' || m.matchType === 'avoidance'
+    );
+    const hasWarningConflict = insights.some(i => i.type === 'WARNING') || deterministicMatches.length > 0;
+
+    let finalStatus = 'GENERAL';
+    if (!hasRelevantPrefs) {
+      // Never claim personalization when no relevant preferences were configured
+      finalStatus = 'GENERAL';
+    } else if (hasCriticalConflict) {
+      // Confirmed allergy or explicit avoidance conflicts cannot be overridden by AI benefits
+      finalStatus = 'NOT_RECOMMENDED';
+    } else if (hasWarningConflict) {
+      finalStatus = rawAssess.alignment_status === 'NOT_RECOMMENDED' ? 'NOT_RECOMMENDED' : 'CAUTION';
+    } else if (['ALIGNED', 'CAUTION', 'NOT_RECOMMENDED'].includes(rawAssess.alignment_status)) {
+      finalStatus = rawAssess.alignment_status;
+    } else {
+      finalStatus = 'ALIGNED';
+    }
+
+    const fallbackHeadline = !hasRelevantPrefs
+      ? 'General assessment — no relevant preferences set'
+      : finalStatus === 'NOT_RECOMMENDED'
+      ? `Not recommended: conflicts with ${deterministicMatches[0]?.preference || 'your avoidance/allergy profile'}`
+      : finalStatus === 'CAUTION'
+      ? 'Suitable with caution — review sensitivity notes below'
+      : `Appears suitable for your profile (${preferencesConsideredList.slice(0, 2).join(', ')})`;
+
+    const fallbackExplanation = !hasRelevantPrefs
+      ? 'No category-relevant preferences were provided for this analysis, so this report reflects general formulation intelligence rather than a personalized verdict.'
+      : (rawAssess.suitability_explanation || raw.summary || 'Review the ingredient breakdown and considerations below to see how this product fits your saved preferences.');
+
+    const keyConsiderations = Array.isArray(rawAssess.key_considerations) ? [...rawAssess.key_considerations] : [];
+    // Ensure deterministic critical matches are surfaced in key_considerations
+    for (const m of deterministicMatches) {
+      const note = `${m.ingredient}: ${m.reason}`;
+      if (!keyConsiderations.some(k => k.toLowerCase().includes(m.ingredient.toLowerCase()))) {
+        keyConsiderations.unshift(note);
+      }
+    }
+
     const personalizedAssessment = {
-      alignment_status: ['ALIGNED', 'CAUTION', 'NOT_RECOMMENDED', 'GENERAL'].includes(rawAssess.alignment_status)
-        ? rawAssess.alignment_status
-        : defaultStatus,
-      headline: rawAssess.headline || (hasConflict
-        ? 'Contains ingredient(s) matching your sensitivity or avoidance preferences'
-        : 'Product overview based on available ingredient evidence'),
-      suitability_explanation: rawAssess.suitability_explanation || raw.summary || 'Review the ingredient breakdown and considerations below to see how this product fits your needs.',
+      alignment_status: finalStatus,
+      personalization_status: hasRelevantPrefs ? 'PERSONALIZED' : 'GENERAL',
+      preferences_considered: preferencesConsideredList,
+      headline: (!hasRelevantPrefs && rawAssess.alignment_status !== 'GENERAL')
+        ? fallbackHeadline
+        : (rawAssess.headline || fallbackHeadline),
+      suitability_explanation: (!hasRelevantPrefs && !rawAssess.suitability_explanation)
+        ? fallbackExplanation
+        : (rawAssess.suitability_explanation || fallbackExplanation),
       key_benefits: Array.isArray(rawAssess.key_benefits) ? rawAssess.key_benefits.slice(0, 4) : [],
-      key_considerations: Array.isArray(rawAssess.key_considerations) ? rawAssess.key_considerations.slice(0, 4) : []
+      key_considerations: keyConsiderations.slice(0, 4)
     };
+
+    const categoryFallbackName = {
+      food: 'Unidentified Food Product',
+      skincare: 'Unidentified Skincare Product',
+      supplements: 'Unidentified Dietary Supplement',
+      unknown: 'Unidentified Product'
+    }[extraction.product.category] || 'Unidentified Product';
 
     return {
       product_summary: {
-        product_name: extraction.product.name || 'Extracted Product',
+        product_name: extraction.product.name || categoryFallbackName,
         brand: extraction.product.brand || null,
         category: extraction.product.category,
+        identity_confirmed: Boolean(extraction.product.name),
         total_ingredients: extraction.ingredients.length,
         verification_status: verifiedCitations.length > 0 ? 'LABEL_VERIFIED' : 'PARTIAL_MATCH'
       },
       personalized_assessment: personalizedAssessment,
+      preferences_snapshot: relevantPrefs,
       confidence_score: calculatedConfidence,
       analysis_quality_indicator: {
         score: calculatedConfidence,
@@ -610,8 +735,12 @@ class AnalysisService {
     // 1. Normalize and validate input
     const normalizedExtraction = this.normalizeExtractionInput(params.extraction);
 
-    // 2. Normalize preferences
+    // 2. Normalize preferences & filter to category-relevant preferences
     const normalizedPrefs = await this.normalizePreferences(params.preferences, params.userId);
+    const personalizationContext = this.getRelevantPreferencesForCategory(
+      normalizedPrefs,
+      normalizedExtraction.product.category
+    );
 
     // 3. RAG Evidence retrieval (Phase 6 integration)
     const {
@@ -625,7 +754,7 @@ class AnalysisService {
     // 4. Deterministic preference matching
     const deterministicMatches = this.findDeterministicMatches(
       normalizedExtraction.ingredients,
-      normalizedPrefs,
+      personalizationContext.relevantPrefs,
       canonicalMap
     );
 
@@ -637,7 +766,7 @@ class AnalysisService {
         ingredients: normalizedExtraction.ingredients,
         canonicalIngredients: canonicalList,
         evidenceChunks,
-        preferences: normalizedPrefs,
+        preferences: personalizationContext.relevantPrefs,
         deterministicMatches,
         extractionMetadata: normalizedExtraction.extractionMetadata,
         auxiliary: {
@@ -660,7 +789,8 @@ class AnalysisService {
       validEvidenceMap,
       ingredientCoverage,
       deterministicMatches,
-      normalizedExtraction
+      normalizedExtraction,
+      personalizationContext
     );
 
     const executionTimeMs = Date.now() - startTime;

@@ -129,14 +129,22 @@ function ReportPage() {
   const qualScore = typeof qualityInd.score === 'number' ? qualityInd.score : (analysis.confidence_score || 0)
   const isDemo = id === 'demo'
 
-  // Select high-priority highlights (always surfacing preference conflicts first)
+  // Prioritize highlights: (1) Allergy/Avoidance conflicts, (2) Sensitivity/Dietary matches, (3) Profile-aligned ingredients, (4) Concerns & Supported evidence
   const highlightedIngredients = useMemo(() => {
-    const conflicts = allIngr.filter(i => (i.preferenceFlags && i.preferenceFlags.length > 0) || i.concerns)
-    const supported = allIngr.filter(i => !conflicts.includes(i) && i.evidenceStatus === 'SUPPORTED')
-    const rest = allIngr.filter(i => !conflicts.includes(i) && !supported.includes(i))
-    const combined = [...conflicts, ...supported, ...rest]
-    const limit = Math.max(6, conflicts.length)
-    return combined.slice(0, limit)
+    const scoreIng = (ing) => {
+      const rel = (ing.preference_relation || '').toLowerCase()
+      const hasFlags = Array.isArray(ing.preferenceFlags) && ing.preferenceFlags.length > 0
+      if (rel.includes('allergy') || rel.includes('avoid')) return 5
+      if (hasFlags) return 4
+      if (rel) return 3
+      if (ing.concerns) return 2
+      if (ing.evidenceStatus === 'SUPPORTED') return 1
+      return 0
+    }
+    const sorted = [...allIngr].sort((a, b) => scoreIng(b) - scoreIng(a))
+    const conflictCount = sorted.filter(i => scoreIng(i) >= 4).length
+    const limit = Math.max(6, conflictCount)
+    return sorted.slice(0, limit)
   }, [allIngr])
 
   const filteredAllIngredients = useMemo(() => {
@@ -180,17 +188,19 @@ function ReportPage() {
     </div>
   )
 
-  const productName = prodSummary.product_name || analysis.product_name || 'Product Report'
+  const productName = prodSummary.product_name || analysis.product_name || 'Unidentified Product'
   const brand = prodSummary.brand || analysis.brand || null
   const category = prodSummary.category || analysis.category || 'unknown'
   const totalIngr = prodSummary.total_ingredients || allIngr.length
+  const identityUnconfirmed = prodSummary.identity_confirmed === false || /^Unidentified\b/i.test(productName)
+  const preferencesConsidered = Array.isArray(assessment.preferences_considered) ? assessment.preferences_considered : []
 
   const alignCfg = {
-    ALIGNED:         { border: 'border-emerald-200', bg: 'bg-brand-50/80', badge: 'bg-brand-900 text-white', label: 'Aligned with Your Profile', icon: '✅' },
-    CAUTION:         { border: 'border-amber-200', bg: 'bg-amber-50/80', badge: 'bg-amber-600 text-white', label: 'Review Considerations', icon: '⚠️' },
-    NOT_RECOMMENDED: { border: 'border-red-200', bg: 'bg-red-50/80', badge: 'bg-red-600 text-white', label: 'Conflicts with Your Profile', icon: '🚫' },
-    GENERAL:         { border: 'border-brand-900/10', bg: 'bg-white', badge: 'bg-brand-900 text-white', label: 'Product Intelligence', icon: '🌿' },
-  }[assessment.alignment_status] || { border: 'border-brand-900/10', bg: 'bg-white', badge: 'bg-brand-900 text-white', label: 'Product Intelligence', icon: '🌿' }
+    ALIGNED:         { border: 'border-emerald-200', bg: 'bg-brand-50/80', badge: 'bg-brand-900 text-white', label: 'Appears Suitable for You', icon: '✅' },
+    CAUTION:         { border: 'border-amber-200', bg: 'bg-amber-50/80', badge: 'bg-amber-600 text-white', label: 'Suitable with Caution', icon: '⚠️' },
+    NOT_RECOMMENDED: { border: 'border-red-200', bg: 'bg-red-50/80', badge: 'bg-red-600 text-white', label: 'Not Recommended for Your Preferences', icon: '🚫' },
+    GENERAL:         { border: 'border-brand-900/10', bg: 'bg-white', badge: 'bg-brand-900 text-white', label: 'General Assessment — Personalization Unavailable', icon: '🌿' },
+  }[assessment.alignment_status] || { border: 'border-brand-900/10', bg: 'bg-white', badge: 'bg-brand-900 text-white', label: 'General Assessment — Personalization Unavailable', icon: '🌿' }
 
   const renderIngredientCard = (ingr, idx, keyPrefix = 'ing') => {
     const name = ingr.name || ingr.originalText || `Ingredient ${idx + 1}`
@@ -309,6 +319,11 @@ function ReportPage() {
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="badge-safe text-[11px] capitalize">{category}</span>
+                {identityUnconfirmed && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">
+                    Identity Unconfirmed
+                  </span>
+                )}
                 <span className="text-xs text-slate-500 font-medium">
                   {totalIngr} ingredients · {fmtDate(analysis.analysis_timestamp)}
                 </span>
@@ -316,7 +331,9 @@ function ReportPage() {
               <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 truncate mt-1">
                 {productName}
               </h2>
-              {brand && <p className="text-xs text-slate-500 truncate mt-0.5">{brand}</p>}
+              <p className="text-xs text-slate-500 truncate mt-0.5">
+                {brand || 'Brand not confirmed on label'}
+              </p>
             </div>
           </div>
 
@@ -362,6 +379,9 @@ function ReportPage() {
           </div>
 
           <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-brand-800 mb-1">
+              Is this product right for you?
+            </p>
             <h3 className="text-lg sm:text-xl font-extrabold text-slate-900 leading-snug">
               {assessment.headline || productName}
             </h3>
@@ -369,6 +389,24 @@ function ReportPage() {
               {assessment.suitability_explanation || analysis.summary}
             </p>
           </div>
+
+          {preferencesConsidered.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] font-semibold text-slate-500 mr-1">Evaluated against:</span>
+              {preferencesConsidered.map(pref => (
+                <span key={pref} className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700">
+                  {pref}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <div className="no-print flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
+              <span>General assessment — no relevant preferences were configured for this product.</span>
+              <Link to="/personalize" className="text-brand-700 font-bold hover:underline shrink-0">
+                Set Preferences →
+              </Link>
+            </div>
+          )}
 
           {(assessment.key_benefits?.length > 0 || assessment.key_considerations?.length > 0) && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">

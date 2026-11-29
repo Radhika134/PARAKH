@@ -100,6 +100,7 @@ class ReportService {
         product_name: productName,
         brand,
         category,
+        identity_confirmed: typeof prodSummary.identity_confirmed === 'boolean' ? prodSummary.identity_confirmed : true,
         total_ingredients: totalIngredients || allIngredients.length,
         verification_status: verificationStatus
       },
@@ -113,6 +114,7 @@ class ReportService {
       confidence_score: confidenceScore,
       summary,
       personalized_assessment: analysis.personalized_assessment || null,
+      preferences_snapshot: analysis.preferences_snapshot || rawData.preferences_snapshot || null,
       ingredient_breakdown: {
         beneficial,
         sensitivities_allergens: sensitivities,

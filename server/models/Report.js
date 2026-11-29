@@ -7,9 +7,10 @@ const reportSchema = new mongoose.Schema({
   product_id: { type: String, default: null },
   analysis_timestamp: { type: Date, default: Date.now, index: true },
   product_summary: {
-    product_name: { type: String, default: 'Extracted Product' },
+    product_name: { type: String, default: 'Unidentified Product' },
     brand: { type: String, default: null },
     category: { type: String, default: 'unknown' },
+    identity_confirmed: { type: Boolean, default: true },
     total_ingredients: { type: Number, default: 0 },
     verification_status: { type: String, default: 'LABEL_VERIFIED' }
   },
@@ -27,6 +28,8 @@ const reportSchema = new mongoose.Schema({
   summary: { type: String, default: '' },
   personalized_assessment: {
     alignment_status: { type: String, default: 'GENERAL' },
+    personalization_status: { type: String, default: 'GENERAL' },
+    preferences_considered: [{ type: String }],
     headline: { type: String, default: '' },
     suitability_explanation: { type: String, default: '' },
     key_benefits: [{ type: String }],

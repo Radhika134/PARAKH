@@ -112,6 +112,7 @@ function detectCategory(text) {
 /**
  * extractBrandAndName
  * Identifies likely product name and brand from top lines of OCR text before ingredients.
+ * Strictly filters out usage instructions, directions, addresses, and packaging noise.
  */
 function extractBrandAndName(text, category) {
   if (!text) return { name: null, brand: null };
@@ -124,16 +125,36 @@ function extractBrandAndName(text, category) {
   let brand = null;
   let name = null;
 
+  const USAGE_OR_ADDRESS_RE = /\b(apply|massage|rinse|wash|lather|take\s+\d+|shake\s+well|use\s+(?:daily|twice|once|morning|evening|night)|avoid\s+contact|discontinue|patch\s+test|keep\s+out\s+of\s+reach|consume|dosage|how\s+to\s+use|directions?|for\s+external\s+use|store\s+in|keep\s+in\s+a\s+cool|gently|liberally|evenly|affected\s+area|face\s+and\s+neck|wet\s+skin|damp\s+skin|follow\s+with|manufactured|marketed|distributed|imported|packed\s+by|customer\s+care|toll\s+free|helpline|feedback|email|www\.|https?:|plot\s+no|industrial\s+area|pin\s*code|lic\.?\s*no|not\s+suitable|suitable\s+for|dermatologically\s+tested|clinically\s+proven|100%\s*safe|caution|warning|made\s+in|net\s*weight|net\s*vol|net\s*qty|mrp|batch|use\s+before|best\s+before|paraben\s*free|sulfate\s*free|fragrance\s*free)\b/i;
+
+  const isLikelySentenceOrNoise = (line) => {
+    if (!line || line.length < 3 || line.length > 65) return true;
+    if (USAGE_OR_ADDRESS_RE.test(line)) return true;
+    if (/^(mfg|exp|batch|net wt|net vol|lic|fssai|bar code|~~|\*|to use|for best|in case of|contains|may contain)/i.test(line)) return true;
+    if (/[@]/.test(line)) return true;
+    // Reject multi-clause sentences (2+ commas or ending period after many words)
+    const commaCount = (line.match(/,/g) || []).length;
+    const wordCount = line.split(/\s+/).length;
+    if (commaCount >= 2 || (/\.$/.test(line) && wordCount >= 6)) return true;
+    return false;
+  };
+
   // Search for explicit Brand: or Product: labels
   for (const line of lines) {
-    const brandMatch = line.match(/^(?:brand|brand name|mfd by|by)\s*[:\-]\s*(.+)$/i);
+    const brandMatch = line.match(/^(?:brand|brand name|mfd by|manufactured by|marketed by|by)\s*[:\-]\s*(.+)$/i);
     if (brandMatch && brandMatch[1]) {
-      brand = brandMatch[1].trim();
+      const candidate = brandMatch[1].split(',')[0].trim();
+      if (candidate.length >= 2 && candidate.length <= 45 && !USAGE_OR_ADDRESS_RE.test(candidate)) {
+        brand = candidate;
+      }
     }
 
     const nameMatch = line.match(/^(?:product|product name|item)\s*[:\-]\s*(.+)$/i);
     if (nameMatch && nameMatch[1]) {
-      name = nameMatch[1].trim();
+      const candidate = nameMatch[1].trim();
+      if (!isLikelySentenceOrNoise(candidate)) {
+        name = candidate;
+      }
     }
   }
 
@@ -143,7 +164,7 @@ function extractBrandAndName(text, category) {
     let headerLineIndex = lines.findIndex(l => headerRegex.test(l));
     if (headerLineIndex === -1) headerLineIndex = Math.min(lines.length, 6);
 
-    const topLines = lines.slice(0, headerLineIndex).filter(l => !/^(mfg|exp|batch|net wt|net vol|lic|fssai|bar code|~~|\*)/i.test(l));
+    const topLines = lines.slice(0, headerLineIndex).filter(l => !isLikelySentenceOrNoise(l));
 
     if (topLines.length > 0) {
       // Look for line with registered/trademark symbols ® or ™ for brand
@@ -153,22 +174,20 @@ function extractBrandAndName(text, category) {
         }
       }
 
-      const PACKAGING_NOISE_RE = /\b(not\s+suitable|suitable\s+for|dermatologically\s+tested|clinically\s+proven|100%\s*safe|directions?|caution|warning|for\s+external\s+use|store\s+in|made\s+in|net\s*weight|mrp|batch|use\s+before|paraben\s*free|sulfate\s*free|fragrance\s*free)\b/i;
-
       // Filter non-brand candidate lines for product name
       const nonBrandLines = topLines.filter(l => {
         const cleanedLine = l.replace(/[®™]/g, '').trim();
-        return (!brand || cleanedLine !== brand) && !PACKAGING_NOISE_RE.test(cleanedLine);
+        return (!brand || cleanedLine !== brand) && !isLikelySentenceOrNoise(cleanedLine);
       });
 
       if (!name && nonBrandLines.length > 0) {
         const candidate = nonBrandLines[0];
-        if (candidate.length >= 3 && candidate.length <= 80 && !/ingredients/i.test(candidate)) {
+        if (candidate.length >= 3 && candidate.length <= 65 && !/ingredients/i.test(candidate)) {
           name = candidate;
         }
       }
 
-      // Second line or top line as brand if brand still missing
+      // Second line as brand if brand still missing
       if (!brand && nonBrandLines.length > 1) {
         const candidateBrand = nonBrandLines[1];
         if (candidateBrand !== name && candidateBrand.length >= 2 && candidateBrand.length <= 40) {

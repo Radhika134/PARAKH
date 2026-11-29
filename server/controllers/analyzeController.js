@@ -151,7 +151,7 @@ async function postAiAnalysis(req, res) {
     const result = await analysisService.runAnalysis({
       extraction,
       preferences,
-      userId: userId || req.ownerId || req.sessionId
+      userId: req.ownerId || req.sessionId
     });
 
     // Register authentic verified analysis with server-issued credentials
