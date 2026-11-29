@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import ErrorBoundary from './components/common/ErrorBoundary'
+import OpeningAnimation from './components/common/OpeningAnimation'
 
 import LandingPage          from './pages/LandingPage'
 import AnalyzePage          from './pages/AnalyzePage'
@@ -20,6 +21,7 @@ function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
+        <OpeningAnimation />
         <Routes>
           <Route path="/"                  element={<LandingPage />} />
           <Route path="/analyze"           element={<AnalyzePage />} />

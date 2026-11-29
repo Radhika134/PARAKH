@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
+import ParakhLogo from '../components/common/ParakhLogo'
 import { getAdminOverview, getAdminUsers, getAdminReports } from '../services/api'
 
 function fmtDate(ts) {
@@ -216,14 +217,8 @@ function AdminDashboardPage() {
   const sidebarContent = (
     <div className="flex flex-col h-full">
       {/* Brand */}
-      <div className="px-5 py-5 border-b border-brand-900/10 flex items-center gap-3">
-        <div className="w-9 h-9 rounded-xl bg-brand-900 flex items-center justify-center text-white font-bold text-base shadow-sm">
-          P
-        </div>
-        <div className="flex flex-col min-w-0">
-          <span className="font-extrabold text-base tracking-tight text-brand-900 leading-none">PARAKH</span>
-          <span className="text-[9px] font-bold tracking-widest text-brand-600 uppercase mt-0.5">Admin Console</span>
-        </div>
+      <div className="px-5 py-4 border-b border-brand-900/10 flex items-center">
+        <ParakhLogo size={34} subtitle="Admin Console" />
       </div>
 
       {/* Navigation */}

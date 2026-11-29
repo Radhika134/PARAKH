@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { useTheme } from '../../context/ThemeContext'
+import ParakhLogo from './ParakhLogo'
 
 /**
  * Navbar — sticky header shared across all PARAKH pages.
@@ -31,14 +32,8 @@ function Navbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between py-4">
 
         {/* ── Brand Logo ── */}
-        <Link to="/" className="flex items-center gap-3 group" onClick={() => setMobileOpen(false)}>
-          <div className="w-10 h-10 rounded-xl bg-brand-900 flex items-center justify-center text-white font-bold text-lg shadow-sm group-hover:scale-105 transition-transform duration-200">
-            P
-          </div>
-          <div className="flex flex-col">
-            <span className="font-extrabold text-lg tracking-tight text-brand-900 leading-none">PARAKH</span>
-            <span className="text-[9px] font-bold tracking-widest text-brand-600 uppercase mt-0.5">Product Intelligence</span>
-          </div>
+        <Link to="/" className="flex items-center group" onClick={() => setMobileOpen(false)}>
+          <ParakhLogo size={38} className="group-hover:opacity-95 transition-opacity" />
         </Link>
 
         {/* ── Desktop Nav Links ── */}

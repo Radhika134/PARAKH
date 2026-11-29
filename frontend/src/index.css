@@ -432,6 +432,85 @@ html.dark .hover\:bg-red-50:hover {
   }
 }
 
+/* ─── Opening Brand Reveal (3.0s) ────────────────────── */
+@keyframes parakhBracketsIn {
+  0% { opacity: 0; transform: scale(0.84); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes parakhBeamSweep {
+  0% { top: 14%; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { top: 84%; opacity: 0; }
+}
+
+@keyframes parakhMonogramReveal {
+  0% { opacity: 0; clip-path: inset(0 0 100% 0); }
+  10% { opacity: 1; }
+  100% { opacity: 1; clip-path: inset(0 0 0% 0); }
+}
+
+@keyframes parakhSwooshSweep {
+  0% { opacity: 0; clip-path: inset(0 100% 0 0); }
+  15% { opacity: 1; }
+  100% { opacity: 1; clip-path: inset(0 0% 0 0); }
+}
+
+@keyframes parakhTextFadeUp {
+  0% { opacity: 0; transform: translateY(8px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes parakhGlowHold {
+  0% { opacity: 0; transform: scale(0.85); }
+  100% { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes parakhOverlayExit {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.015); pointer-events: none; }
+}
+
+.parakh-intro-brackets {
+  opacity: 0;
+  animation: parakhBracketsIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0s forwards;
+}
+
+.parakh-intro-beam {
+  opacity: 0;
+  animation: parakhBeamSweep 0.6s ease-in-out 0.5s forwards;
+}
+
+.parakh-intro-monogram {
+  opacity: 0;
+  animation: parakhMonogramReveal 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.5s forwards;
+}
+
+.parakh-intro-swoosh {
+  opacity: 0;
+  animation: parakhSwooshSweep 0.6s cubic-bezier(0.22, 1, 0.36, 1) 1.1s forwards;
+}
+
+.parakh-intro-wordmark {
+  opacity: 0;
+  animation: parakhTextFadeUp 0.45s ease-out 1.7s forwards;
+}
+
+.parakh-intro-tagline {
+  opacity: 0;
+  animation: parakhTextFadeUp 0.45s ease-out 1.85s forwards;
+}
+
+.parakh-intro-glow {
+  opacity: 0;
+  animation: parakhGlowHold 0.5s ease-out 2.15s forwards;
+}
+
+.parakh-intro-overlay {
+  animation: parakhOverlayExit 0.4s ease-in-out 2.6s forwards;
+}
+
 /* ─── Reduced Motion Accessibility ───────────────────── */
 @media (prefers-reduced-motion: reduce) {
 

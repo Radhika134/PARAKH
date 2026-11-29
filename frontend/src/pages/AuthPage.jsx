@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import Navbar from '../components/common/Navbar'
 import Footer from '../components/common/Footer'
+import { ParakhMark } from '../components/common/ParakhLogo'
 import { useAuth } from '../context/AuthContext'
 
 const COMMON_WEAK_PASSWORDS = new Set([
@@ -188,6 +189,9 @@ function AuthPage({ initialMode = 'signin' }) {
         <div className="w-full max-w-[440px] bg-white rounded-3xl border border-brand-900/10 shadow-card p-7 sm:p-9 animate-slide-up">
           {/* Header */}
           <div className="text-center mb-6">
+            <div className="flex justify-center mb-3">
+              <ParakhMark size={44} />
+            </div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 border border-brand-200/80 text-brand-900 text-[11px] font-semibold uppercase tracking-widest mb-4">
               <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
               {mode === 'signup' ? 'Create Account' : 'Welcome Back'}

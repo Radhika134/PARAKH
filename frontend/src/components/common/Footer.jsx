@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { ParakhMark } from './ParakhLogo'
 
 /**
  * Footer — Original PARAKH branding in a compact, clean single-row desktop layout.
@@ -10,12 +11,10 @@ function Footer() {
         <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           {/* Left: Logo + copyright */}
           <div className="flex items-center gap-3">
-            <div className="w-7 h-7 rounded-lg bg-brand-900 flex items-center justify-center text-white font-bold text-sm">
-              P
-            </div>
+            <ParakhMark size={28} variant="tile" />
             <div>
               <span className="font-extrabold text-slate-900 tracking-tight">PARAKH</span>
-              <span className="ml-2 text-slate-400">© {new Date().getFullYear()} PARAKH. Informational use only — not medical advice.</span>
+              <span className="ml-2 text-slate-400">© {new Date().getFullYear()} PARAKH. Know what goes into your life.</span>
             </div>
           </div>
 
