@@ -284,6 +284,20 @@ function ReportPage() {
           </div>
         </div>
 
+        {/* ── Page Hero ── */}
+        <div className="text-center pt-4 pb-2 no-print">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ECFDF5] border border-emerald-200 text-[#047857] text-xs font-semibold uppercase tracking-widest mb-4">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+            Product Transparency Report
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mb-1.5">
+            Here's what PARAKH found
+          </h1>
+          <p className="text-slate-500 text-sm">
+            Clear insights from the product label, supported by trusted evidence.
+          </p>
+        </div>
+
         {/* ── Top Header: Product Info + Primary Actions ── */}
         <div className="card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">

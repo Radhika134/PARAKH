@@ -1,199 +1,218 @@
+import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Navbar from '../components/common/Navbar'
 import Footer from '../components/common/Footer'
 import ReticleOverlay from '../components/common/ReticleOverlay'
+import { useAnalysis } from '../context/AnalysisContext'
+import { extractProductInfo } from '../services/api'
 
-/* ─── Mock data for the live preview section ─── */
-const PREVIEW_INGREDIENTS = [
-  { name: 'Niacinamide',        role: 'Active ingredient',  status: 'safe',    note: 'Verified by WHO & PubMed' },
-  { name: 'Fragrance',           role: 'Potential concern',  status: 'caution', note: 'May cause sensitivity' },
-  { name: 'Centella Asiatica',   role: 'Botanical extract',  status: 'safe',    note: 'Traditionally soothing' },
-  { name: 'Parabens',            role: 'Preservative',       status: 'avoid',   note: 'Check with physician' },
-]
-
-const STATUS_CONFIG = {
-  safe:    { label: '✓ Verified',  classes: 'bg-brand-50 text-brand-700 border-brand-200/60',   dot: 'bg-brand-500'  },
-  caution: { label: '⚠ Attention', classes: 'bg-amber-50 text-amber-700 border-amber-200/60',   dot: 'bg-amber-500'  },
-  avoid:   { label: '✕ Avoid',     classes: 'bg-red-50   text-red-700   border-red-200/60',     dot: 'bg-red-500'    },
-}
-
-/* ─── Why PARAKH feature cards ─── */
-const FEATURES = [
+const WHY_PARAKH = [
   {
     icon: (
-      <svg className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" strokeLinecap="round" strokeLinejoin="round" />
+      <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
       </svg>
     ),
     title: 'Ingredient Intelligence',
-    desc:  'Understand complex ingredients in simple, plain language — no chemistry degree needed.',
+    desc: 'Understand complex ingredients in simple language.',
   },
   {
     icon: (
-      <svg className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" strokeLinecap="round" strokeLinejoin="round" />
+      <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
       </svg>
     ),
-    title: 'Evidence-Backed',
-    desc:  'Every insight is cross-verified against FSSAI, WHO, FDA, and PubMed databases.',
+    title: 'Evidence-backed',
+    desc: 'Get insights supported by trusted sources.',
   },
   {
     icon: (
-      <svg className="w-7 h-7" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
-        <path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" strokeLinecap="round" strokeLinejoin="round" />
+      <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
       </svg>
     ),
     title: 'Personalized',
-    desc:  'Set your dietary rules and sensitivities — PARAKH highlights what matters to you.',
+    desc: 'Check products against your preferences.',
   },
 ]
 
-/* ─── How It Works steps ─── */
-const HOW_IT_WORKS = [
-  { step: '01', title: 'Upload a Label', desc: 'Take a photo or upload an image of any product label — food, skincare, or supplement.' },
-  { step: '02', title: 'Quality Check',  desc: 'PARAKH verifies image clarity, lighting, and label legibility before processing.' },
-  { step: '03', title: 'AI Analysis',    desc: 'Gemini AI reads the label, identifies ingredients, and retrieves evidence from trusted databases.' },
-  { step: '04', title: 'Get Your Report', desc: 'Receive a clear Transparency Report with ingredient insights, risk flags, and personalized alerts.' },
+const PREVIEW_INGREDIENTS = [
+  { name: 'Niacinamide', role: 'Active ingredient', status: 'verified' },
+  { name: 'Fragrance', role: 'Potential concern', status: 'attention' },
+  { name: 'Centella Asiatica', role: 'Botanical ingredient', status: 'verified' },
 ]
 
-/**
- * LandingPage — Screen S-1
- * Route: /
- */
 function LandingPage() {
   const navigate = useNavigate()
+  const { setImageInput, setExtractionResult } = useAnalysis()
+  const fileInputRef = useRef(null)
+
+  const [quickTab, setQuickTab] = useState('upload') // 'upload' | 'paste' | 'camera'
+  const [pasteText, setPasteText] = useState('')
+  const [quickError, setQuickError] = useState('')
+  const [processingPaste, setProcessingPaste] = useState(false)
+
+  function handleQuickFile(file) {
+    if (!file) return
+    setQuickError('')
+    const accepted = ['image/jpeg', 'image/png', 'image/webp']
+    if (!accepted.includes(file.type)) {
+      setQuickError('Please choose a JPG, PNG, or WEBP image.')
+      return
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setQuickError('Image must be under 10 MB.')
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setImageInput(file, url)
+    navigate('/quality-check')
+  }
+
+  async function handleQuickPaste() {
+    if (!pasteText.trim() || processingPaste) {
+      setQuickError('Please paste an ingredient list first.')
+      return
+    }
+    setQuickError('')
+    setProcessingPaste(true)
+    try {
+      const res = await extractProductInfo({ rawText: pasteText.trim() })
+      if (res?.success && res?.data) {
+        setExtractionResult(res.data)
+        navigate('/quality-check', { state: { directExtraction: res.data } })
+      } else {
+        setQuickError('Could not detect recognizable ingredients. Please check the text.')
+      }
+    } catch {
+      setQuickError('Failed to process ingredient text. Please try again.')
+    } finally {
+      setProcessingPaste(false)
+    }
+  }
 
   return (
-    <div className="min-h-screen flex flex-col page-glow">
+    <div className="min-h-screen flex flex-col page-glow overflow-x-clip">
       <Navbar />
 
-      <main className="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 space-y-24 pt-6 pb-20">
+      <main className="flex-grow w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-6 pb-16 space-y-14">
 
         {/* ══════════════════════════════════════════
-            SECTION 1 — HERO
+            SECTION 1 — HERO (Reference Layout)
         ════════════════════════════════════════════ */}
-        <section id="home" className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center pt-8 lg:pt-14">
+        <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center pt-4 lg:pt-8">
 
-          {/* Left: Copy + CTAs */}
-          <div className="lg:col-span-6 space-y-8 animate-slide-up">
-
-            {/* AI badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-100/70 border border-brand-200/60 text-xs font-semibold text-brand-900">
-              <span className="w-2 h-2 rounded-full bg-brand-500 animate-pulse" />
+          {/* Left: Copy + CTAs + Trust Row */}
+          <div className="lg:col-span-6 space-y-6 animate-slide-up">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-50 border border-brand-200/80 text-xs font-semibold text-brand-900">
+              <span className="w-2 h-2 rounded-full bg-brand-500" />
               AI-Powered Product Intelligence
             </div>
 
-            {/* Headline */}
-            <h1 className="text-5xl lg:text-[60px] font-extrabold tracking-tight text-slate-900 leading-[1.07]">
+            <h1 className="text-4xl sm:text-5xl lg:text-[56px] font-extrabold tracking-tight text-slate-900 leading-[1.06]">
               Scan. Understand.<br />
               <span className="text-brand-900">Decide.</span>
             </h1>
 
-            {/* Subtitle */}
-            <p className="text-base lg:text-lg text-slate-600 leading-relaxed max-w-[480px]">
-              Understand product labels, ingredients, and potential concerns with AI-powered,
-              evidence-backed insights from FSSAI, WHO, and PubMed.
+            <p className="text-base lg:text-[17px] text-slate-600 leading-relaxed max-w-[460px]">
+              Understand product labels, ingredients and potential concerns with AI-powered,
+              evidence-backed insights.
             </p>
 
-            {/* CTA buttons */}
-            <div className="flex flex-wrap items-center gap-4 pt-1">
+            <div className="flex flex-wrap items-center gap-3.5 pt-1">
               <button
                 onClick={() => navigate('/analyze')}
-                className="btn-primary px-8 py-3.5 text-sm"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#064E3B] to-[#047857] hover:from-[#047857] hover:to-[#065F46] text-white font-semibold text-sm shadow-green transition-all duration-200 active:scale-[0.98]"
               >
                 Analyze Product
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.3" viewBox="0 0 24 24">
                   <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </button>
               <a
-                href="#how-it-works"
-                className="btn-secondary px-8 py-3.5 text-sm"
+                href="#why-parakh"
+                className="inline-flex items-center justify-center px-6 py-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-sm transition-all duration-200"
               >
                 How It Works
               </a>
             </div>
 
-            {/* Trust signals */}
-            <div className="pt-6 grid grid-cols-3 gap-3 border-t border-slate-200/60 max-w-[480px]">
+            {/* Trust indicators */}
+            <div className="pt-4 grid grid-cols-3 gap-3 max-w-[460px]">
               {[
-                { icon: '⚡', label: 'Safer Choices', sub: 'Every day' },
+                { icon: '🌿', label: 'Safer Choices', sub: 'Everyday' },
                 { icon: '🛡️', label: 'Trusted', sub: 'Information' },
-                { icon: '🌱', label: 'Healthier', sub: 'You' },
-              ].map(({ icon, label, sub }) => (
-                <div key={label} className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center text-sm shrink-0">
-                    {icon}
+                { icon: '💚', label: 'Healthier', sub: 'You' },
+              ].map(t => (
+                <div key={t.label} className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-full bg-brand-50 border border-brand-100 flex items-center justify-center text-xs shrink-0">
+                    {t.icon}
+                  </span>
+                  <div className="leading-tight">
+                    <p className="text-[11px] font-bold text-slate-800">{t.label}</p>
+                    <p className="text-[10px] text-slate-500">{t.sub}</p>
                   </div>
-                  <span className="text-xs font-medium text-slate-700 leading-tight">{label}<br />{sub}</span>
                 </div>
               ))}
             </div>
           </div>
 
-          {/* Right: Product scan card with reticle */}
-          <div className="lg:col-span-6 relative flex justify-center items-center py-8">
+          {/* Right: Realistic Product Scanner Frame + Floating Cards + Handwriting */}
+          <div className="lg:col-span-6 relative flex justify-center items-center py-6">
+            <div className="relative w-full max-w-[340px] sm:max-w-[390px] aspect-[4/4.3] rounded-3xl overflow-hidden shadow-float border-4 border-white bg-stone-100">
+              <img
+                src="/verdant-serum.jpg"
+                alt="Verdant Botanicals Radiance Serum bottle"
+                className="w-full h-full object-cover"
+              />
 
-            {/* Main image frame */}
-            <div className="relative w-full max-w-[340px] sm:max-w-[400px] aspect-[4/4.5] rounded-3xl overflow-hidden shadow-float border-4 border-white bg-stone-100">
-              {/* Placeholder product image */}
-              <div className="w-full h-full bg-gradient-to-br from-brand-50 via-brand-100/50 to-emerald-50 flex items-center justify-center">
-                <div className="text-center space-y-2">
-                  <div className="w-20 h-20 mx-auto rounded-2xl bg-white shadow-card flex items-center justify-center">
-                    <svg className="w-10 h-10 text-brand-300" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 24 24">
-                      <path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </div>
-                  <p className="text-xs text-brand-600 font-medium">Product Label</p>
-                </div>
-              </div>
-
-              {/* Reticle overlay */}
+              {/* Green scanning corners */}
               <ReticleOverlay size="lg" />
 
-              {/* Label detected chip */}
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 mt-8">
-                <div className="bg-brand-900/95 backdrop-blur-md px-3.5 py-1.5 rounded-full text-[11px] tracking-wide text-white font-semibold shadow-lg">
+              {/* Center dashed detection box + LABEL DETECTED pill */}
+              <div className="absolute inset-x-14 top-[30%] bottom-[22%] border-2 border-dashed border-[#10B981] rounded-xl pointer-events-none flex flex-col items-center">
+                <div className="-mt-3.5 bg-[#064E3B] px-3 py-1 rounded-full text-[10px] tracking-wider text-white font-bold shadow">
                   LABEL DETECTED
                 </div>
               </div>
             </div>
 
-            {/* Floating badge: Ingredients */}
-            <div className="absolute -top-3 right-4 sm:right-8 bg-white/95 backdrop-blur-sm border border-brand-100 rounded-2xl p-3.5 shadow-float flex items-center gap-3.5 z-10 hover:-translate-y-1 transition-transform duration-200">
-              <div className="w-9 h-9 rounded-full bg-brand-500 flex items-center justify-center text-white">
+            {/* Top-right floating badge */}
+            <div className="absolute top-2 right-2 sm:right-6 bg-white/95 backdrop-blur-sm border border-brand-100 rounded-2xl px-3.5 py-2.5 shadow-float flex items-center gap-2.5 z-10">
+              <div className="w-8 h-8 rounded-full bg-brand-500 flex items-center justify-center text-white shrink-0">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                   <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
               <div className="leading-tight">
                 <p className="text-xs font-bold text-slate-900">Ingredients Detected</p>
-                <p className="text-[11px] text-slate-500 font-medium">15 ingredients</p>
+                <p className="text-[11px] text-slate-500">Sample label scan</p>
               </div>
             </div>
 
-            {/* Floating badge: Confidence */}
-            <div className="absolute -bottom-4 left-4 sm:left-8 bg-white/95 backdrop-blur-sm border border-brand-100 rounded-2xl p-3.5 shadow-float flex items-center gap-3.5 z-10 hover:-translate-y-1 transition-transform duration-200">
-              <div className="w-9 h-9 rounded-full bg-brand-500 flex items-center justify-center text-white">
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                  <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
+            {/* Bottom-left floating badge */}
+            <div className="absolute bottom-2 left-2 sm:left-6 bg-white/95 backdrop-blur-sm border border-brand-100 rounded-2xl px-3.5 py-2.5 shadow-float flex items-center gap-2.5 z-10">
+              <div className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center text-brand-700 shrink-0">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24">
+                  <path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
               <div className="leading-tight">
-                <p className="text-xs font-bold text-slate-900">94% Confidence</p>
-                <p className="text-[11px] text-slate-500 font-medium">Evidence Verified</p>
+                <p className="text-xs font-bold text-slate-900">Illustrative Preview</p>
+                <p className="text-[11px] text-slate-500">Evidence Grounded</p>
               </div>
             </div>
 
-            {/* Handwritten annotation (Caveat font) */}
-            <div className="hidden lg:block absolute right-0 xl:-right-4 top-16 pointer-events-none select-none z-20">
-              <div className="font-handwriting text-2xl -rotate-6 text-slate-400 leading-tight flex flex-col items-start">
+            {/* Handwritten annotation */}
+            <div className="hidden lg:block absolute right-0 xl:-right-4 top-20 pointer-events-none select-none z-20">
+              <div className="font-handwriting text-xl -rotate-6 text-slate-500 leading-tight flex flex-col items-center">
                 <span>Smarter</span>
-                <span className="pl-2">Choices</span>
-                <span className="pl-4">Brighter</span>
-                <span className="pl-6">Tomorrows</span>
-                <svg className="w-10 h-10 mt-1 ml-4 text-brand-400/70" fill="none" stroke="currentColor" viewBox="0 0 40 40">
-                  <path d="M5,5 C12,18 20,22 30,24 M30,24 L22,23 M30,24 L26,17" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" />
+                <span>Choices</span>
+                <span>Brighter</span>
+                <span>Tomorrows</span>
+                <svg className="w-10 h-10 mt-1 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.5" viewBox="0 0 48 48">
+                  <path d="M34 8C30 22 22 30 10 34" strokeLinecap="round" />
+                  <path d="M16 30L10 34L14 39" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
               </div>
             </div>
@@ -201,22 +220,142 @@ function LandingPage() {
         </section>
 
         {/* ══════════════════════════════════════════
-            SECTION 2 — WHY PARAKH
+            SECTION 2 — ANALYZE A PRODUCT CARD
         ════════════════════════════════════════════ */}
-        <section id="benefits">
-          <div className="text-center space-y-2 mb-10">
-            <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">Why PARAKH?</h2>
-            <p className="text-slate-500 text-sm">Clarity and confidence in every consumer product decision.</p>
+        <section id="analyze-card" className="bg-white rounded-3xl border border-slate-200/80 shadow-card p-6 sm:p-8 space-y-5">
+          <div className="text-center space-y-1">
+            <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Analyze a Product</h2>
+            <p className="text-xs sm:text-sm text-slate-500">
+              Upload a label photo, paste ingredients, or capture with your camera.
+            </p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {FEATURES.map(({ icon, title, desc }) => (
-              <div key={title} className="bg-white p-7 rounded-2xl border border-slate-100 shadow-subtle flex items-start gap-5 hover:shadow-card hover:border-brand-100 transition-all duration-200">
-                <div className="w-14 h-14 rounded-2xl bg-brand-50 flex items-center justify-center text-brand-700 shrink-0">
-                  {icon}
+
+          {/* Compact horizontal selector */}
+          <div className="flex justify-center">
+            <div className="inline-flex flex-wrap justify-center bg-slate-50 border border-slate-200/80 rounded-xl p-1 gap-1">
+              {[
+                { id: 'upload', label: 'Upload Label Photo', icon: '📷' },
+                { id: 'paste', label: 'Paste Ingredient Text', icon: '📝' },
+                { id: 'camera', label: 'Use Live Camera', icon: '🎥' },
+              ].map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => { setQuickTab(t.id); setQuickError('') }}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
+                    quickTab === t.id
+                      ? 'bg-[#ECFDF5] text-[#047857] border border-emerald-200 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <span>{t.icon}</span>
+                  <span>{t.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Interactive Body */}
+          {quickTab === 'upload' && (
+            <div
+              onDragOver={e => e.preventDefault()}
+              onDrop={e => { e.preventDefault(); handleQuickFile(e.dataTransfer.files?.[0]) }}
+              className="rounded-2xl border-2 border-dashed border-slate-300 bg-[#F8FAF9] px-6 py-10 text-center space-y-3"
+            >
+              <div className="w-11 h-11 rounded-xl bg-emerald-100 text-[#047857] flex items-center justify-center mx-auto">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                </svg>
+              </div>
+              <div>
+                <p className="text-sm font-bold text-slate-900">Drop product label photo here</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Supports JPG, PNG, or WEBP photos of the back ingredient panel (max 10 MB)
+                </p>
+              </div>
+              <div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp"
+                  className="hidden"
+                  onChange={e => handleQuickFile(e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#064E3B] to-[#047857] text-white text-xs font-semibold shadow-sm hover:opacity-95 transition-opacity"
+                >
+                  Analyze Product →
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Supports food, cosmetics, supplements and personal-care products.
+              </p>
+            </div>
+          )}
+
+          {quickTab === 'paste' && (
+            <div className="rounded-2xl border border-slate-200 bg-[#F8FAF9] p-5 space-y-3">
+              <textarea
+                value={pasteText}
+                onChange={e => { setPasteText(e.target.value); setQuickError('') }}
+                rows={4}
+                placeholder="Paste ingredients here (e.g., Aqua, Glycerin, Niacinamide, Fragrance)..."
+                className="w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={processingPaste}
+                  onClick={handleQuickPaste}
+                  className="btn-primary text-xs py-2.5 px-5"
+                >
+                  {processingPaste ? 'Reading…' : 'Analyze Product →'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {quickTab === 'camera' && (
+            <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-[#F8FAF9] px-6 py-10 text-center space-y-3">
+              <p className="text-sm font-bold text-slate-900">Capture Label with Live Camera</p>
+              <p className="text-xs text-slate-500">Point your camera at the ingredient list on the back panel.</p>
+              <button
+                type="button"
+                onClick={() => navigate('/analyze', { state: { tab: 'camera' } })}
+                className="btn-primary text-xs py-2.5 px-5"
+              >
+                Open Camera Scanner →
+              </button>
+            </div>
+          )}
+
+          {quickError && (
+            <p className="text-xs text-red-600 text-center font-medium">{quickError}</p>
+          )}
+        </section>
+
+        {/* ══════════════════════════════════════════
+            SECTION 3 — WHY PARAKH
+        ════════════════════════════════════════════ */}
+        <section id="why-parakh" className="space-y-6">
+          <div className="text-center space-y-1">
+            <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Why PARAKH</h2>
+            <p className="text-xs sm:text-sm text-slate-500">
+              Clarity and confidence in every consumer product decision.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {WHY_PARAKH.map(f => (
+              <div key={f.title} className="bg-white rounded-2xl border border-slate-200/80 shadow-subtle p-6 flex items-start gap-4">
+                <div className="w-11 h-11 rounded-full bg-[#ECFDF5] text-[#047857] flex items-center justify-center shrink-0">
+                  {f.icon}
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 mb-1">{title}</h3>
-                  <p className="text-sm text-slate-500 leading-relaxed">{desc}</p>
+                  <h3 className="text-sm font-bold text-slate-900">{f.title}</h3>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">{f.desc}</p>
                 </div>
               </div>
             ))}
@@ -224,123 +363,80 @@ function LandingPage() {
         </section>
 
         {/* ══════════════════════════════════════════
-            SECTION 3 — HOW IT WORKS
+            SECTION 4 — ILLUSTRATIVE ANALYSIS PREVIEW
         ════════════════════════════════════════════ */}
-        <section id="how-it-works">
-          <div className="text-center space-y-2 mb-10">
-            <span className="inline-block uppercase tracking-wider text-[10px] font-bold px-3 py-1 bg-brand-100/70 text-brand-900 rounded-full">
-              Simple 4-Step Process
+        <section id="preview" className="bg-white rounded-3xl border border-slate-200/80 shadow-card p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-1.5">
+            <span className="inline-block px-3 py-0.5 rounded-full bg-[#ECFDF5] border border-emerald-200 text-[#047857] text-[10px] font-bold uppercase tracking-wider">
+              Illustrative Preview
             </span>
-            <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">How PARAKH Works</h2>
+            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+              Product Analysis Preview
+            </h2>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {HOW_IT_WORKS.map(({ step, title, desc }, i) => (
-              <div key={step} className="relative bg-white p-6 rounded-2xl border border-slate-100 shadow-subtle hover:shadow-card hover:border-brand-100 transition-all duration-200">
-                {/* Connector line (between cards on desktop) */}
-                {i < HOW_IT_WORKS.length - 1 && (
-                  <div className="hidden lg:block absolute top-8 right-0 w-6 border-t-2 border-dashed border-brand-200 translate-x-full z-10" />
-                )}
-                <div className="text-3xl font-extrabold text-brand-100 mb-4 font-handwriting">{step}</div>
-                <h3 className="font-bold text-slate-900 mb-2">{title}</h3>
-                <p className="text-sm text-slate-500 leading-relaxed">{desc}</p>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            {/* Left product summary */}
+            <div className="lg:col-span-5 flex items-center gap-4">
+              <img
+                src="/verdant-serum.jpg"
+                alt="Verdant Botanicals Serum sample"
+                className="w-24 h-24 rounded-2xl object-cover border border-slate-200 shrink-0"
+              />
+              <div className="space-y-1.5 min-w-0">
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#ECFDF5] text-[#047857] text-[10px] font-bold">
+                  Dermatological Skincare
+                </span>
+                <h3 className="text-base font-extrabold text-slate-900 leading-tight">
+                  Verdant Botanicals Serum
+                </h3>
+                <p className="text-xs text-slate-400">Sample Illustration</p>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700">
+                  <span className="w-2 h-2 rounded-full bg-brand-500" />
+                  Evidence Grounded
+                </span>
               </div>
-            ))}
-          </div>
+            </div>
 
-          {/* CTA under how it works */}
-          <div className="text-center mt-10">
-            <button
-              onClick={() => navigate('/analyze')}
-              className="btn-primary px-10 py-4 text-sm"
-            >
-              Try PARAKH for Free
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
-          </div>
-        </section>
-
-        {/* ══════════════════════════════════════════
-            SECTION 4 — LIVE PREVIEW
-        ════════════════════════════════════════════ */}
-        <section id="preview">
-          <div className="text-center space-y-2 mb-8">
-            <span className="inline-block uppercase tracking-wider text-[10px] font-bold px-3 py-1 bg-brand-100/70 text-brand-900 rounded-full">
-              Sample Report Preview
-            </span>
-            <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">See PARAKH in Action</h2>
-            <p className="text-slate-500 text-sm max-w-md mx-auto">Here's what a real PARAKH Transparency Report looks like — with ingredient status, confidence scores, and evidence sources.</p>
-          </div>
-
-          <div className="bg-white rounded-3xl p-6 md:p-10 border border-slate-100 shadow-card">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-
-              {/* Product summary */}
-              <div className="lg:col-span-4 flex items-center gap-5">
-                <div className="w-24 h-24 rounded-2xl overflow-hidden bg-brand-50 border border-brand-100 shrink-0 flex items-center justify-center">
-                  <div className="text-brand-300 text-5xl">🧴</div>
-                </div>
-                <div className="space-y-2">
-                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-800 text-[11px] font-bold">
-                    Dermatological Skincare
-                  </span>
-                  <h3 className="text-lg font-extrabold text-slate-900 leading-tight">Verdant Botanicals Serum</h3>
-                  <p className="text-xs text-slate-500">Batch #VB-882</p>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-800 text-xs font-bold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
-                    Confidence: 94%
-                  </div>
-                </div>
-              </div>
-
-              {/* Ingredient list */}
-              <div className="lg:col-span-8 space-y-3">
-                {PREVIEW_INGREDIENTS.map(({ name, role, status, note }) => {
-                  const cfg = STATUS_CONFIG[status]
-                  return (
-                    <div
-                      key={name}
-                      className={`flex items-center justify-between p-3.5 rounded-xl border transition-colors hover:shadow-subtle cursor-pointer ${
-                        status === 'caution' ? 'border-amber-100 bg-amber-50/20 hover:border-amber-200' :
-                        status === 'avoid'   ? 'border-red-100 bg-red-50/20 hover:border-red-200' :
-                        'border-slate-100 bg-white hover:border-brand-100'
+            {/* Right ingredient preview rows */}
+            <div className="lg:col-span-7 space-y-2.5">
+              {PREVIEW_INGREDIENTS.map(item => (
+                <div
+                  key={item.name}
+                  className={`flex items-center justify-between gap-3 px-4 py-3 rounded-xl border ${
+                    item.status === 'attention'
+                      ? 'bg-amber-50/60 border-amber-200'
+                      : 'bg-slate-50/70 border-slate-200/80'
+                  }`}
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+                        item.status === 'attention'
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-[#ECFDF5] text-[#047857]'
                       }`}
                     >
-                      <div className="flex items-center gap-4">
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-xs font-bold ${cfg.classes}`}>
-                          {cfg.label}
-                        </span>
-                        <div>
-                          <p className="text-xs font-bold text-slate-900">{name}</p>
-                          <p className={`text-[11px] font-medium ${status === 'caution' ? 'text-amber-700' : status === 'avoid' ? 'text-red-600' : 'text-slate-500'}`}>{role}</p>
-                        </div>
-                      </div>
-                      <div className={`w-5 h-5 rounded-full flex items-center justify-center text-white shrink-0 ${cfg.dot}`}>
-                        {status === 'caution'
-                          ? <span className="text-xs font-black">!</span>
-                          : status === 'avoid'
-                          ? <span className="text-xs font-black">✕</span>
-                          : <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                        }
-                      </div>
+                      {item.status === 'attention' ? '⚠ Attention' : '✓ Verified'}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-900 truncate">{item.name}</p>
+                      <p className={`text-[11px] ${item.status === 'attention' ? 'text-amber-700' : 'text-slate-500'}`}>
+                        {item.role}
+                      </p>
                     </div>
-                  )
-                })}
-
-                {/* View full report CTA */}
-                <div className="pt-2">
-                  <button
-                    onClick={() => navigate('/report/demo')}
-                    className="text-sm font-semibold text-brand-700 hover:text-brand-900 transition-colors inline-flex items-center gap-1"
+                  </div>
+                  <span
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                      item.status === 'attention'
+                        ? 'bg-amber-400 text-white'
+                        : 'bg-brand-500 text-white'
+                    }`}
                   >
-                    View full sample report
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </button>
+                    {item.status === 'attention' ? '!' : '✓'}
+                  </span>
                 </div>
-              </div>
+              ))}
             </div>
           </div>
         </section>

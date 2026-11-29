@@ -218,18 +218,34 @@ function IngredientDetailPage() {
               navigate(-1)
             }
           }}
-          className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-brand-800 transition-colors mb-6"
+          className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-brand-800 transition-colors mb-8"
         >
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
             <path d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          Back to Report
+          Back to Product Report
         </button>
+
+        {/* ── Page Hero ── */}
+        <div className="text-center mb-10 animate-slide-up">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ECFDF5] border border-emerald-200 text-[#047857] text-xs font-semibold uppercase tracking-widest mb-4">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+            Ingredient Insight
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mb-2">
+            Understanding an Ingredient
+          </h1>
+          <p className="text-slate-500 text-sm max-w-sm mx-auto">
+            PARAKH explains what this ingredient is and what reliable sources say about it.
+          </p>
+        </div>
 
         {/* Source badge */}
         {fromReport && (
-          <div className="mb-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-[11px] font-semibold">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-500" /> From PARAKH AI Analysis
+          <div className="mb-4 flex justify-center">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-700 text-[11px] font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-brand-500" /> From PARAKH AI Analysis
+            </div>
           </div>
         )}
 

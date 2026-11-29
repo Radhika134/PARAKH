@@ -47,10 +47,14 @@ function AuthPage({ initialMode = 'signin' }) {
         <div className="w-full max-w-md card p-7 sm:p-8 animate-slide-up">
           {/* Header */}
           <div className="text-center mb-6">
-            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
-              {mode === 'signup' ? 'Create Your Account' : 'Welcome Back'}
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ECFDF5] border border-emerald-200 text-[#047857] text-xs font-semibold uppercase tracking-widest mb-4">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+              {mode === 'signup' ? 'Create Account' : 'Welcome Back'}
+            </div>
+            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">
+              {mode === 'signup' ? 'Join PARAKH' : 'Sign in to PARAKH'}
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            <p className="text-sm text-slate-500 mt-1">
               {mode === 'signup'
                 ? 'Save your skin profile, preferences, and product reports.'
                 : 'Sign in to access your personalized reports and history.'}
@@ -58,14 +62,14 @@ function AuthPage({ initialMode = 'signin' }) {
           </div>
 
           {/* Mode Toggle */}
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#1E293B] mb-6">
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 mb-6">
             <button
               type="button"
               onClick={() => { setMode('signin'); setError('') }}
-              className={`py-2 rounded-lg text-xs font-bold transition-all ${
+              className={`py-2.5 rounded-lg text-xs font-bold transition-all ${
                 mode === 'signin'
-                  ? 'bg-white dark:bg-[#111827] text-[#047857] dark:text-[#34D399] shadow-sm'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  ? 'bg-white text-[#047857] shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               Sign In
@@ -73,10 +77,10 @@ function AuthPage({ initialMode = 'signin' }) {
             <button
               type="button"
               onClick={() => { setMode('signup'); setError('') }}
-              className={`py-2 rounded-lg text-xs font-bold transition-all ${
+              className={`py-2.5 rounded-lg text-xs font-bold transition-all ${
                 mode === 'signup'
-                  ? 'bg-white dark:bg-[#111827] text-[#047857] dark:text-[#34D399] shadow-sm'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  ? 'bg-white text-[#047857] shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               Sign Up

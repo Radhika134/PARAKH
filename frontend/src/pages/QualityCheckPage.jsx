@@ -288,12 +288,13 @@ function QualityCheckPage() {
 
   // ── Page heading ───────────────────────────────────────────────────────────
   const headings = {
-    [SCREEN.CHECKING_QUALITY]: { step: 'Step 2 of 3: Quality Check',    title: 'Checking Image Quality…' },
-    [SCREEN.QUALITY_FAILED]:   { step: 'Step 2 of 3: Quality Check',    title: 'Image Quality Issues Found' },
-    [SCREEN.QUALITY_PASSED]:   { step: 'Step 2 of 3: Quality Check',    title: 'Image Quality Passed' },
-    [SCREEN.RUNNING_OCR]:      { step: 'Step 3 of 3: Text Extraction',  title: 'Extracting Label Text…' },
-    [SCREEN.OCR_DONE]:         { step: 'Step 3 of 3: Text Extraction',  title: 'Text Extraction Complete' },
-    [SCREEN.ERROR]:            { step: 'Error',                          title: 'Something Went Wrong' },
+    [SCREEN.CHECKING_QUALITY]: { step: 'Step 2 of 3: Quality Verification',   title: 'Review Your Product Image',       sub: 'Make sure the label is clear enough for PARAKH to read and analyze accurately.' },
+    [SCREEN.QUALITY_FAILED]:   { step: 'Step 2 of 3: Quality Verification',   title: 'Image Quality Issues Found',      sub: 'Your image has issues that may affect accuracy. See details below.' },
+    [SCREEN.QUALITY_WARNING]:  { step: 'Step 2 of 3: Quality Verification',   title: 'Quality Advisory',                sub: 'Some quality concerns detected. You may still proceed, but results may vary.' },
+    [SCREEN.QUALITY_PASSED]:   { step: 'Step 2 of 3: Quality Verification',   title: 'Review Your Product Image',       sub: 'All quality checks passed. Click "Extract Text" to read your product label.' },
+    [SCREEN.RUNNING_OCR]:      { step: 'Step 3 of 3: Text Extraction',        title: 'Reading Label Text…',             sub: 'Reading your product label. Please wait…' },
+    [SCREEN.OCR_DONE]:         { step: 'Step 3 of 3: Text Extraction',        title: 'Text Extraction Complete',        sub: 'Label text read successfully. Review the ingredients below, then proceed.' },
+    [SCREEN.ERROR]:            { step: 'Error',                               title: 'Something Went Wrong',            sub: 'Could not reach the server. Please check your connection and try again.' },
   }
   const heading = headings[screen] || headings[SCREEN.ERROR]
 
@@ -315,21 +316,24 @@ function QualityCheckPage() {
         </Link>
 
         {/* Page heading */}
-        <div className="mb-8 animate-slide-up">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-brand-900 text-xs font-bold tracking-wide uppercase mb-3">
-            <span className="w-2 h-2 rounded-full bg-brand-500 animate-pulse" />
+        <div className="text-center mb-10 animate-slide-up">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ECFDF5] border border-emerald-200 text-[#047857] text-xs font-semibold uppercase tracking-widest mb-4">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
             {heading.step}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight mb-2">
             {heading.title}
           </h1>
-          <p className="text-slate-500 text-sm mt-1.5">
-            {screen === SCREEN.CHECKING_QUALITY && 'Evaluating sharpness, lighting, and label visibility…'}
-            {screen === SCREEN.QUALITY_FAILED   && 'Your image has issues that may affect accuracy. See details below.'}
-            {screen === SCREEN.QUALITY_PASSED   && 'All quality checks passed. Click "Extract Text" to read your product label.'}
-            {screen === SCREEN.RUNNING_OCR      && 'Reading your product label. Please wait…'}
-            {screen === SCREEN.OCR_DONE         && (ocrData?.success ? 'Label text read successfully. Review the ingredients below, then proceed.' : 'Could not find readable text. Try a clearer image or enter ingredients manually.')}
-            {screen === SCREEN.ERROR            && 'Could not reach the server. Please check your connection and try again.'}
+          <p className="text-slate-500 text-sm max-w-md mx-auto">
+            {heading.sub || (
+              <>
+                {screen === SCREEN.CHECKING_QUALITY && 'Evaluating sharpness, lighting, and label visibility…'}
+                {screen === SCREEN.QUALITY_FAILED   && 'Your image has issues that may affect accuracy. See details below.'}
+                {screen === SCREEN.RUNNING_OCR      && 'Reading your product label. Please wait…'}
+                {screen === SCREEN.OCR_DONE         && (ocrData?.success ? 'Label text read successfully. Review the ingredients below, then proceed.' : 'Could not find readable text. Try a clearer image or enter ingredients manually.')}
+                {screen === SCREEN.ERROR            && 'Could not reach the server. Please check your connection and try again.'}
+              </>
+            )}
           </p>
         </div>
 

@@ -123,22 +123,26 @@ function HistoryPage() {
     <div className="min-h-screen flex flex-col page-glow">
       <Navbar />
 
-      <main className="flex-grow w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-8">
+      <main className="flex-grow w-full max-w-[860px] mx-auto px-4 sm:px-6 py-14 animate-slide-up">
 
         {/* Page heading */}
-        <div className="mb-6">
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight">
-            Analysis History
+        <div className="text-center mb-10">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ECFDF5] border border-emerald-200 text-[#047857] text-xs font-semibold uppercase tracking-widest mb-5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]" />
+            Your Analysis History
+          </div>
+          <h1 className="text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight mb-3">
+            Previously Analyzed
           </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-sm mt-1">
-            All products you've saved with PARAKH — search, filter, and revisit any report.
+          <p className="text-slate-500 text-base">
+            Revisit your previous product insights anytime.
           </p>
         </div>
 
         {/* ── Toolbar ── */}
-        <div className="flex flex-col sm:flex-row gap-3 mb-5">
+        <div className="flex flex-col sm:flex-row items-center gap-3 mb-5">
           {/* Search */}
-          <div className="relative flex-1">
+          <div className="relative flex-1 w-full">
             <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
               <path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
@@ -146,44 +150,36 @@ function HistoryPage() {
               type="text"
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Search product or brand…"
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white dark:bg-[#111827]"
+              placeholder="Search analyzed products..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-[#E2E8F0] text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white"
             />
           </div>
-          {/* Sort */}
-          <select
-            value={sortBy}
-            onChange={e => setSortBy(e.target.value)}
-            className="px-4 py-2.5 rounded-xl border border-[#E2E8F0] dark:border-[#334155] text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white dark:bg-[#111827] cursor-pointer"
-          >
-            {SORT_OPTIONS.map(o => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
-        </div>
-
-        {/* ── Category filter pills ── */}
-        <div className="flex flex-wrap gap-2 mb-6">
-          {CATEGORY_FILTERS.map(cat => (
-            <button
-              key={cat}
-              onClick={() => setActiveFilter(cat)}
-              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all duration-150 ${
-                activeFilter === cat
-                  ? 'bg-[#047857] dark:bg-[#10B981] text-white dark:text-[#022C22] shadow-sm'
-                  : 'bg-white dark:bg-[#111827] border border-[#E2E8F0] dark:border-[#334155] text-slate-600 dark:text-slate-300 hover:border-[#10B981]'
-              }`}
-            >
-              {cat}
-              {cat !== 'All' && items.length > 0 && (
-                <span className={`ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                  activeFilter === cat ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+          {/* Category pills */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {CATEGORY_FILTERS.map(cat => (
+              <button key={cat} onClick={() => setActiveFilter(cat)}
+                className={`px-3.5 py-2 rounded-full text-xs font-semibold transition-all duration-150 ${
+                  activeFilter === cat
+                    ? 'bg-[#047857] text-white shadow-sm'
+                    : 'bg-white border border-[#E2E8F0] text-slate-600 hover:border-[#10B981]'
                 }`}>
-                  {catCount(cat)}
-                </span>
-              )}
-            </button>
-          ))}
+                {cat}
+                {cat !== 'All' && items.length > 0 && (
+                  <span className={`ml-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold ${activeFilter === cat ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                    {catCount(cat)}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          {/* Sort */}
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-xs text-slate-400 font-medium whitespace-nowrap">Sort by:</span>
+            <select value={sortBy} onChange={e => setSortBy(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-[#E2E8F0] text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#10B981] bg-white cursor-pointer">
+              {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
         </div>
 
         {/* Error banner */}
@@ -198,24 +194,24 @@ function HistoryPage() {
 
         {/* ── Loading skeletons ── */}
         {loading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="space-y-4">
             {[1, 2, 3, 4].map(n => <SkeletonCard key={n} />)}
           </div>
         )}
 
-        {/* ── History grid ── */}
+        {/* ── History list ── */}
         {!loading && items.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="space-y-4">
             {items.map(item => {
               const isBeingDeleted = deleting === item.report_id
               return (
                 <div
                   key={item.report_id || item.history_id}
-                  className={`card hover:border-[#10B981] transition-all duration-150 p-5 group ${isBeingDeleted ? 'opacity-50' : ''}`}
+                  className={`card hover:border-[#10B981] transition-all duration-150 p-5 ${isBeingDeleted ? 'opacity-50' : ''}`}
                 >
-                  <div className="flex items-start gap-4">
-                    {/* Category emoji thumbnail */}
-                    <div className="w-14 h-14 rounded-xl bg-[#ECFDF5] dark:bg-[#1E293B] border border-emerald-200 dark:border-[#334155] flex items-center justify-center text-3xl shrink-0">
+                  <div className="flex items-center gap-4">
+                    {/* Category icon */}
+                    <div className="w-14 h-14 rounded-xl bg-[#ECFDF5] border border-emerald-100 flex items-center justify-center text-2xl shrink-0">
                       {item.thumbnail_url
                         ? <img src={item.thumbnail_url} alt="" className="w-full h-full object-cover rounded-xl" />
                         : categoryEmoji(item.category)
@@ -223,66 +219,50 @@ function HistoryPage() {
                     </div>
 
                     <div className="flex-1 min-w-0">
-                      {/* Category badge + date */}
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="badge-safe text-[10px] capitalize">
-                          {item.category || 'unknown'}
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-medium shrink-0">
-                          {fmtDate(item.analyzed_at)}
-                        </span>
+                      {/* Category badge */}
+                      <span className="inline-block mb-1.5 px-2.5 py-0.5 rounded-full bg-[#ECFDF5] border border-emerald-200 text-[#047857] text-[10px] font-semibold capitalize">
+                        {item.category || 'Unknown'}
+                      </span>
+                      {/* Product name */}
+                      <h3 className="font-bold text-slate-900 text-sm leading-tight truncate">{item.product_name}</h3>
+                      {/* Brand + meta */}
+                      <p className="text-xs text-slate-500 mt-0.5 truncate">
+                        {item.brand && `${item.brand} • `}Analyzed {fmtDate(item.analyzed_at)}
+                        {typeof item.confidence_score === 'number' && ` • ${item.confidence_score}% Confidence`}
+                      </p>
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex flex-col items-end gap-2 shrink-0">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#ECFDF5] border border-emerald-200 text-[#047857] text-[10px] font-bold">
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                          <path d="M4.5 12.75l6 6 9-13.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        Analysis Complete
                       </div>
-
-                      {/* Product name & brand */}
-                      <h3 className="font-bold text-slate-900 dark:text-slate-100 text-sm leading-tight truncate">
-                        {item.product_name}
-                      </h3>
-                      {item.brand && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">{item.brand}</p>
-                      )}
-
-                      {/* Bottom row */}
-                      <div className="flex items-center justify-between mt-3 gap-2">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {/* Quality score */}
-                          {typeof item.confidence_score === 'number' && (
-                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 border border-brand-200 text-brand-800 text-[10px] font-bold">
-                              <span className="w-1.5 h-1.5 rounded-full bg-brand-500" />
-                              {item.confidence_score}% completeness
-                            </div>
-                          )}
-                          {/* Flagged count */}
-                          {item.flagged_ingredients_count > 0 && (
-                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold">
-                              ⚠ {item.flagged_ingredients_count} flag{item.flagged_ingredients_count > 1 ? 's' : ''}
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Actions */}
-                        <div className="flex items-center gap-2 shrink-0">
-                          <Link
-                            to={`/report/${item.report_id}`}
-                            className="text-xs font-semibold text-brand-700 hover:text-brand-900 transition-colors"
-                          >
-                            View Report →
-                          </Link>
-                          <button
-                            onClick={() => setConfirmDelete(item.report_id)}
-                            disabled={isBeingDeleted}
-                            title="Remove from history"
-                            className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors disabled:opacity-40"
-                          >
-                            {isBeingDeleted
-                              ? <span className="w-3.5 h-3.5 border-2 border-red-300 border-t-red-500 rounded-full animate-spin" />
-                              : (
-                                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                                  <path d="M6 18L18 6M6 6l12 12" strokeLinecap="round" strokeLinejoin="round" />
-                                </svg>
-                              )
-                            }
-                          </button>
-                        </div>
+                      <div className="flex items-center gap-2">
+                        <Link to={`/report/${item.report_id}`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:border-[#10B981] hover:text-[#047857] transition-all">
+                          View Report
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                            <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </Link>
+                        <button
+                          onClick={() => setConfirmDelete(item.report_id)}
+                          disabled={isBeingDeleted}
+                          title="Remove from history"
+                          className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors disabled:opacity-40"
+                        >
+                          {isBeingDeleted
+                            ? <span className="w-3.5 h-3.5 border-2 border-red-300 border-t-red-500 rounded-full animate-spin" />
+                            : (
+                              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                <path d="M6 18L18 6M6 6l12 12" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            )
+                          }
+                        </button>
                       </div>
                     </div>
                   </div>
