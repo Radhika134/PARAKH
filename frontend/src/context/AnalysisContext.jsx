@@ -27,6 +27,9 @@ export function AnalysisProvider({ children }) {
    * Preserves full backward compatibility with single-image & camera callers.
    */
   function setImageInput(file, previewUrl) {
+    setQualityResult(null)
+    setOcrResult(null)
+    setExtractionResult(null)
     setUploadedImages(prev => {
       prev.forEach(item => {
         if (item.previewUrl && item.previewUrl !== previewUrl) {
@@ -43,6 +46,9 @@ export function AnalysisProvider({ children }) {
    */
   function addImageInputs(items = []) {
     if (!Array.isArray(items) || items.length === 0) return
+    setQualityResult(null)
+    setOcrResult(null)
+    setExtractionResult(null)
     setUploadedImages(prev => {
       const remaining = Math.max(0, MAX_IMAGES - prev.length)
       const toAdd = items.slice(0, remaining).map(item => ({
@@ -62,6 +68,9 @@ export function AnalysisProvider({ children }) {
    * removeImageInput — removes an image by index or id and revokes its blob URL.
    */
   function removeImageInput(indexOrId) {
+    setQualityResult(null)
+    setOcrResult(null)
+    setExtractionResult(null)
     setUploadedImages(prev => {
       const next = prev.filter((item, idx) => {
         const match = typeof indexOrId === 'number' ? idx === indexOrId : item.id === indexOrId
@@ -78,6 +87,9 @@ export function AnalysisProvider({ children }) {
    * clearImageInput — removes all selected images and revokes their blob URLs.
    */
   function clearImageInput() {
+    setQualityResult(null)
+    setOcrResult(null)
+    setExtractionResult(null)
     setUploadedImages(prev => {
       prev.forEach(item => {
         if (item.previewUrl) URL.revokeObjectURL(item.previewUrl)

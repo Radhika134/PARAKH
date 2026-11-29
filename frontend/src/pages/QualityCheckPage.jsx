@@ -214,6 +214,7 @@ function QualityCheckPage() {
     setScreen(SCREEN.RUNNING_OCR)
     setOcrError('')
     setExtractionData(null)
+    setExtractionResult(null)
 
     try {
       if (activeImages.length <= 1) {
@@ -225,12 +226,19 @@ function QualityCheckPage() {
           setIsExtracting(true)
           try {
             const extractedResponse = await extractProductInfo(result)
-            if (extractedResponse?.success) {
+            if (extractedResponse?.success && extractedResponse?.data) {
               setExtractionData(extractedResponse.data)
               setExtractionResult(extractedResponse.data)
+            } else {
+              setOcrError('Could not extract structured product and ingredient details. Please retry or enter ingredients manually.')
+              setScreen(SCREEN.QUALITY_PASSED)
+              return
             }
           } catch (extractErr) {
             console.error('[QualityCheckPage] Extraction service error:', extractErr)
+            setOcrError(friendlyNetworkError(extractErr))
+            setScreen(SCREEN.QUALITY_PASSED)
+            return
           } finally {
             setIsExtracting(false)
           }
@@ -243,14 +251,24 @@ function QualityCheckPage() {
       // Multi-image OCR: extract text from each photo, then merge via backend
       const ocrResults = []
       for (const img of activeImages) {
-        ocrResults.push(await extractOcrText(img.file))
+        try {
+          ocrResults.push(await extractOcrText(img.file))
+        } catch (imgErr) {
+          console.warn('[QualityCheckPage] OCR failed for one image:', imgErr?.message)
+          ocrResults.push({ success: false, rawText: '', wordCount: 0, charCount: 0, avgConfidence: 0 })
+        }
       }
-      const anySuccess = ocrResults.some(r => r && r.success)
+
+      const anySuccess = ocrResults.some(r => r && r.success && r.rawText)
       const combinedRawText = ocrResults
         .map((r, i) => (r?.rawText ? `--- Photo ${i + 1} ---\n${r.rawText}` : ''))
         .filter(Boolean)
         .join('\n\n')
-      const avgConf = Math.round(ocrResults.reduce((s, r) => s + (r?.avgConfidence || 0), 0) / ocrResults.length)
+      const validConf = ocrResults.filter(r => typeof r?.avgConfidence === 'number' && r.avgConfidence > 0)
+      const avgConf = validConf.length > 0
+        ? Math.round(validConf.reduce((s, r) => s + r.avgConfidence, 0) / validConf.length)
+        : 0
+
       const combinedOcr = {
         success: anySuccess,
         rawText: combinedRawText,
@@ -265,12 +283,19 @@ function QualityCheckPage() {
         setIsExtracting(true)
         try {
           const extractedResponse = await extractProductInfo(ocrResults)
-          if (extractedResponse?.success) {
+          if (extractedResponse?.success && extractedResponse?.data) {
             setExtractionData(extractedResponse.data)
             setExtractionResult(extractedResponse.data)
+          } else {
+            setOcrError('Could not combine extracted product and ingredient details. Please retry or enter ingredients manually.')
+            setScreen(SCREEN.QUALITY_PASSED)
+            return
           }
         } catch (extractErr) {
           console.error('[QualityCheckPage] Multi-extraction service error:', extractErr)
+          setOcrError(friendlyNetworkError(extractErr))
+          setScreen(SCREEN.QUALITY_PASSED)
+          return
         } finally {
           setIsExtracting(false)
         }
@@ -727,34 +752,20 @@ function QualityCheckPage() {
                       </div>
                     )}
 
-                    {/* Actions */}
+                    {/* Actions — never allow premature navigation to /analyzing without valid extractionData */}
                     <div className="flex flex-col gap-2 pt-1">
                       <div className="flex gap-3">
                         <Link to="/analyze" className="btn-secondary text-sm py-3 flex-1 text-center">← Start Over</Link>
-                        {ocrData.success ? (
-                          <button
-                            onClick={() => navigate('/analyzing')}
-                            className="btn-primary text-sm py-3 flex-1"
-                          >
-                            Proceed to Analysis
-                            <svg className="w-4 h-4 ml-2" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
-                              <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          </button>
-                        ) : (
-                          <button onClick={doOcr} className="btn-primary text-sm py-3 flex-1">
-                            Try OCR Again
-                          </button>
-                        )}
-                      </div>
-                      {!ocrData.success && (
-                        <button
-                          onClick={() => navigate('/analyze', { state: { tab: 'paste' } })}
-                          className="w-full py-2.5 px-3 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl border border-brand-200 transition-colors"
-                        >
-                          ✍️ Type Ingredients Manually
+                        <button onClick={doOcr} className="btn-primary text-sm py-3 flex-1">
+                          {ocrData.success ? 'Retry Extraction' : 'Try OCR Again'}
                         </button>
-                      )}
+                      </div>
+                      <button
+                        onClick={() => navigate('/analyze', { state: { tab: 'paste' } })}
+                        className="w-full py-2.5 px-3 text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 rounded-xl border border-brand-200 transition-colors"
+                      >
+                        ✍️ Type Ingredients Manually
+                      </button>
                     </div>
                   </div>
                 )}
