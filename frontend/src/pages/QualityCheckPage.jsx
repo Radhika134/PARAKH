@@ -316,7 +316,7 @@ function QualityCheckPage() {
         </Link>
 
         {/* Page heading */}
-        <div className="text-center mb-10 animate-slide-up">
+        <div className={`text-center animate-slide-up ${screen === SCREEN.OCR_DONE && extractionData ? 'mb-6' : 'mb-10'}`}>
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#ECFDF5] border border-emerald-200 text-[#047857] text-xs font-semibold uppercase tracking-widest mb-4">
             <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] animate-pulse" />
             {heading.step}

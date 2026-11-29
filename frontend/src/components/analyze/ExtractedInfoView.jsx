@@ -104,11 +104,11 @@ export default function ExtractedInfoView({
   const getStatusBadge = (status) => {
     switch (status) {
       case 'verified':
-        return { bg: 'bg-[#ECFDF5] dark:bg-emerald-950/60 text-[#047857] dark:text-[#34D399] border-emerald-200 dark:border-emerald-800', label: 'Verified' }
+        return { bg: 'bg-brand-50 text-brand-700 border-brand-200', label: 'Verified' }
       case 'flagged':
-        return { bg: 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800', label: 'Needs Review' }
+        return { bg: 'bg-amber-50 text-amber-800 border-amber-200', label: 'Needs Review' }
       default:
-        return { bg: 'bg-slate-100 dark:bg-[#1E293B] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-[#334155]', label: 'Identified' }
+        return { bg: 'bg-slate-100 text-slate-600 border-slate-200', label: 'Identified' }
     }
   }
 
@@ -128,34 +128,36 @@ export default function ExtractedInfoView({
   const uncertainCount = ingredients.filter(i => i.status === 'flagged').length
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-slide-up">
 
       {/* ── Unreliable / Front-Label Warning ── */}
       {isUnreliable && (
-        <div className="p-5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex flex-col sm:flex-row items-start gap-4">
-          <div className="w-10 h-10 rounded-xl bg-amber-200 dark:bg-amber-900 text-amber-900 dark:text-amber-100 flex items-center justify-center shrink-0 font-bold text-lg">
-            📷
+        <div className="p-5 sm:p-6 rounded-3xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row items-start gap-4">
+          <div className="w-11 h-11 rounded-2xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+            </svg>
           </div>
           <div className="flex-1 space-y-2">
-            <h3 className="font-bold text-amber-950 dark:text-amber-200 text-sm sm:text-base">
+            <h3 className="font-bold text-amber-950 text-sm sm:text-base">
               No Ingredient List Detected on This Label
             </h3>
-            <p className="text-xs sm:text-sm text-amber-900 dark:text-amber-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-amber-900 leading-relaxed">
               This image looks like the front display or artwork. Please scan the <strong>back or side panel</strong> listing the ingredients, or enter them manually.
             </p>
             {ingredientsRejectedCount > 0 && (
-              <p className="text-xs text-amber-800 dark:text-amber-400">
+              <p className="text-xs text-amber-800">
                 Filtered out {ingredientsRejectedCount} non-ingredient marketing phrases.
               </p>
             )}
             <div className="pt-1 flex flex-wrap gap-2.5">
               {onStartOver && (
-                <button onClick={onStartOver} className="btn-primary text-xs py-2 px-4">
+                <button type="button" onClick={onStartOver} className="btn-primary text-xs py-2.5 px-4">
                   Scan Back Panel
                 </button>
               )}
               {onManualEntry && (
-                <button onClick={onManualEntry} className="btn-secondary text-xs py-2 px-4">
+                <button type="button" onClick={onManualEntry} className="btn-secondary text-xs py-2.5 px-4">
                   Type Ingredients Manually
                 </button>
               )}
@@ -165,56 +167,56 @@ export default function ExtractedInfoView({
       )}
 
       {/* ── Compact Product Header (Thumbnail + Name + Category + Image Quality) ── */}
-      <div className="card flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white rounded-3xl border border-brand-900/10 shadow-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
           {imagePreviewUrl && (
             <button
               type="button"
               onClick={() => setShowImageModal(true)}
-              className="w-14 h-14 rounded-xl overflow-hidden border border-[#E2E8F0] dark:border-[#334155] shrink-0 hover:opacity-90 transition-opacity relative group"
+              className="w-16 h-16 rounded-2xl overflow-hidden border border-slate-200 bg-slate-50 shrink-0 hover:opacity-95 transition-opacity relative group"
               title="Click to preview full image"
             >
               <img src={imagePreviewUrl} alt="Label preview" className="w-full h-full object-cover" />
-              <span className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[10px] font-bold transition-opacity">
-                View
+              <span className="absolute inset-0 bg-brand-950/45 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white text-[10px] font-bold transition-opacity">
+                Preview
               </span>
             </button>
           )}
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded-full bg-[#ECFDF5] dark:bg-emerald-950/60 text-[#047857] dark:text-[#34D399] text-[11px] font-semibold border border-emerald-200 dark:border-emerald-800">
+              <span className="px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-semibold border border-brand-200/80">
                 {categoryLabel}
               </span>
               {qualityData?.qualityScore != null && (
-                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#1E293B] text-slate-600 dark:text-slate-300 text-[11px] font-medium">
+                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium border border-slate-200/70">
                   Image Quality: {qualityData.qualityScore}%
                 </span>
               )}
             </div>
-            <h2 className="text-lg font-extrabold text-slate-900 dark:text-slate-100 truncate mt-1">
+            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 truncate mt-1">
               {productName}
             </h2>
             {product.brand && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{product.brand}</p>
+              <p className="text-xs text-slate-500 truncate mt-0.5">{product.brand}</p>
             )}
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0 text-xs text-slate-500 dark:text-slate-400">
-          <span><strong className="text-slate-900 dark:text-slate-100">{ingredients.length}</strong> ingredients</span>
-          <span>·</span>
-          <span>Label clarity: <strong className="text-slate-900 dark:text-slate-100">{ocrConfidence}%</strong></span>
+        <div className="flex items-center gap-3 shrink-0 px-3.5 py-2 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 self-start sm:self-center">
+          <span><strong className="text-slate-900 font-bold">{ingredients.length}</strong> ingredients</span>
+          <span className="text-slate-300">|</span>
+          <span>Label clarity: <strong className="text-brand-800 font-bold">{ocrConfidence}%</strong></span>
         </div>
       </div>
 
       {/* ── Full-Width Ingredient Review Card ── */}
-      <div className="card space-y-4">
+      <div className="bg-white rounded-3xl border border-brand-900/10 shadow-card p-5 sm:p-7 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-              Review Ingredients ({ingredients.length})
+            <h3 className="text-base sm:text-lg font-bold text-slate-900">
+              Review Extracted Ingredients ({ingredients.length})
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-slate-500 mt-0.5">
               {uncertainCount > 0
                 ? `${uncertainCount} item(s) highlighted for your review. Edit or remove anything inaccurate.`
                 : 'Verify, edit, or add any ingredients before generating your personalized report.'}
@@ -224,28 +226,29 @@ export default function ExtractedInfoView({
           <button
             type="button"
             onClick={() => setIsAdding(v => !v)}
-            className="btn-ghost text-xs py-2 px-3.5 shrink-0 self-start sm:self-auto"
+            className="btn-ghost text-xs py-2 px-4 shrink-0 self-start sm:self-auto"
           >
-            + Add Ingredient
+            {isAdding ? 'Close' : '+ Add Ingredient'}
           </button>
         </div>
 
         {/* Add Ingredient Inline Bar */}
         {isAdding && (
-          <div className="flex flex-col sm:flex-row gap-2 p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155]">
+          <div className="flex flex-col sm:flex-row gap-2.5 p-3.5 rounded-2xl bg-brand-50/50 border border-brand-200/70">
             <input
               type="text"
               value={newIngredientName}
               onChange={e => setNewIngredientName(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleAddIngredient()}
               placeholder="Enter ingredient name (e.g. Niacinamide)"
-              className="flex-1 px-3 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#334155] bg-white dark:bg-[#111827] text-sm text-slate-900 dark:text-slate-100"
+              className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-600"
+              autoFocus
             />
-            <div className="flex gap-2">
+            <div className="flex gap-2 shrink-0">
               <button type="button" onClick={handleAddIngredient} className="btn-primary text-xs py-2 px-4">
                 Add
               </button>
-              <button type="button" onClick={() => setIsAdding(false)} className="btn-secondary text-xs py-2 px-3">
+              <button type="button" onClick={() => setIsAdding(false)} className="btn-secondary text-xs py-2 px-3.5">
                 Cancel
               </button>
             </div>
@@ -254,18 +257,23 @@ export default function ExtractedInfoView({
 
         {/* Search */}
         {ingredients.length > 0 && (
-          <input
-            type="text"
-            value={ingredientFilter}
-            onChange={e => setIngredientFilter(e.target.value)}
-            placeholder="Search extracted ingredients…"
-            className="w-full px-3.5 py-2 rounded-xl border border-[#E2E8F0] dark:border-[#334155] bg-[#F8FAFC] dark:bg-[#1E293B] text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400"
-          />
+          <div className="relative">
+            <svg className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+              <path d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <input
+              type="text"
+              value={ingredientFilter}
+              onChange={e => setIngredientFilter(e.target.value)}
+              placeholder="Search extracted ingredients…"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500/25 focus:border-brand-600 focus:bg-white transition-all"
+            />
+          </div>
         )}
 
         {/* Compact Full-Width Ingredient Rows */}
         {displayedItems.length > 0 ? (
-          <div className="divide-y divide-[#E2E8F0] dark:divide-[#334155] border border-[#E2E8F0] dark:border-[#334155] rounded-xl overflow-hidden">
+          <div className="divide-y divide-slate-200/80 border border-slate-200/90 rounded-2xl overflow-hidden">
             {displayedItems.map(({ item, originalIdx }) => {
               const badge = getStatusBadge(item.status)
               const isFlagged = item.status === 'flagged'
@@ -274,37 +282,49 @@ export default function ExtractedInfoView({
               return (
                 <div
                   key={`${item.name}-${originalIdx}`}
-                  className={`flex items-center justify-between gap-3 px-4 py-2.5 text-sm ${
+                  className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 text-sm transition-colors ${
                     isFlagged
-                      ? 'bg-amber-50/60 dark:bg-amber-950/30'
-                      : 'bg-white dark:bg-[#111827]'
+                      ? 'bg-amber-50/60 hover:bg-amber-50/90'
+                      : 'bg-white hover:bg-slate-50/80'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                    <span className="text-xs font-mono text-slate-400 w-5 shrink-0">{originalIdx + 1}.</span>
+                  <div className="flex items-center gap-3 flex-1 min-w-0">
+                    <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold flex items-center justify-center shrink-0">
+                      {originalIdx + 1}
+                    </span>
                     {isEditing ? (
-                      <div className="flex items-center gap-2 flex-1">
+                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-0">
                         <input
                           type="text"
                           value={editValue}
                           onChange={e => setEditValue(e.target.value)}
                           onKeyDown={e => e.key === 'Enter' && handleSaveEdit(originalIdx)}
-                          className="flex-1 px-2.5 py-1 rounded-lg border border-[#10B981] bg-white dark:bg-[#1E293B] text-sm text-slate-900 dark:text-slate-100"
+                          className="flex-1 min-w-[160px] px-3 py-1.5 rounded-lg border border-brand-500 bg-white text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500/25"
                           autoFocus
                         />
-                        <button onClick={() => handleSaveEdit(originalIdx)} className="text-xs font-bold text-[#047857] dark:text-[#34D399]">
-                          Save
-                        </button>
-                        <button onClick={() => setEditingIdx(null)} className="text-xs text-slate-500">
-                          Cancel
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleSaveEdit(originalIdx)}
+                            className="px-3 py-1.5 rounded-lg bg-brand-900 text-white text-xs font-semibold hover:bg-brand-800 transition-colors"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingIdx(null)}
+                            className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+                          >
+                            Cancel
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 flex-wrap min-w-0">
-                        <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        <span className="font-semibold text-slate-900 break-words">
                           {item.name}
                         </span>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${badge.bg}`}>
+                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border shrink-0 ${badge.bg}`}>
                           {badge.label}
                         </span>
                       </div>
@@ -312,18 +332,18 @@ export default function ExtractedInfoView({
                   </div>
 
                   {!isEditing && (
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0 ml-auto">
                       <button
                         type="button"
                         onClick={() => handleStartEdit(originalIdx, item.name)}
-                        className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-[#047857] dark:hover:text-[#34D399] px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-[#1E293B]"
+                        className="text-xs font-semibold text-slate-600 hover:text-brand-900 px-2.5 py-1.5 rounded-lg hover:bg-brand-50 transition-colors"
                       >
                         Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => handleRemove(originalIdx)}
-                        className="text-xs font-semibold text-slate-400 hover:text-red-600 dark:hover:text-red-400 px-2 py-1 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/40"
+                        className="text-xs font-semibold text-slate-400 hover:text-red-600 px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition-colors"
                       >
                         Remove
                       </button>
@@ -334,18 +354,18 @@ export default function ExtractedInfoView({
             })}
           </div>
         ) : (
-          <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-4">
+          <p className="text-xs text-slate-500 text-center py-6 bg-slate-50/70 rounded-2xl border border-slate-200/70">
             No matching ingredients found.
           </p>
         )}
 
         {/* View More / Pagination */}
         {!ingredientFilter.trim() && indexedFiltered.length > INITIAL_VISIBLE && (
-          <div className="text-center">
+          <div className="text-center pt-1">
             <button
               type="button"
               onClick={() => setShowAll(prev => !prev)}
-              className="text-xs font-bold text-[#047857] dark:text-[#34D399] hover:underline"
+              className="btn-ghost text-xs py-2 px-4"
             >
               {showAll
                 ? 'Show fewer ingredients'
@@ -356,51 +376,59 @@ export default function ExtractedInfoView({
       </div>
 
       {/* ── Optional Expandable Sections (Full Label Text & Packaging Info) ── */}
-      <div className="space-y-2.5">
-        {rawText && (
-          <details className="card py-3.5 px-5">
-            <summary className="cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200 select-none">
-              Full Label Text (Optional)
-            </summary>
-            <pre className="mt-3 p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#1E293B] border border-[#E2E8F0] dark:border-[#334155] text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap break-words font-mono max-h-48 overflow-y-auto">
-              {rawText}
-            </pre>
-          </details>
-        )}
+      {(rawText || warnings.length > 0 || allergens.length > 0 || claims.length > 0 || usage.length > 0) && (
+        <div className="space-y-3">
+          {rawText && (
+            <details className="bg-white rounded-2xl border border-brand-900/10 shadow-subtle py-3.5 px-5 group">
+              <summary className="cursor-pointer text-xs font-bold text-slate-700 select-none flex items-center justify-between">
+                <span>Full Label Text (Optional)</span>
+                <span className="text-[11px] font-medium text-slate-400 group-open:hidden">Show raw OCR</span>
+              </summary>
+              <pre className="mt-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 whitespace-pre-wrap break-words font-mono max-h-48 overflow-y-auto">
+                {rawText}
+              </pre>
+            </details>
+          )}
 
-        {(warnings.length > 0 || allergens.length > 0 || claims.length > 0 || usage.length > 0) && (
-          <details className="card py-3.5 px-5">
-            <summary className="cursor-pointer text-xs font-bold text-slate-700 dark:text-slate-200 select-none">
-              Packaging Claims &amp; Warnings (Optional)
-            </summary>
-            <div className="mt-3 space-y-2 text-xs text-slate-600 dark:text-slate-300">
-              {allergens.length > 0 && <p><strong>Allergens:</strong> {allergens.join(', ')}</p>}
-              {warnings.length > 0 && <p><strong>Warnings:</strong> {warnings.join('; ')}</p>}
-              {claims.length > 0 && <p><strong>Packaging Claims:</strong> {claims.join('; ')}</p>}
-              {usage.length > 0 && <p><strong>Usage:</strong> {usage.join('; ')}</p>}
-            </div>
-          </details>
-        )}
-      </div>
+          {(warnings.length > 0 || allergens.length > 0 || claims.length > 0 || usage.length > 0) && (
+            <details className="bg-white rounded-2xl border border-brand-900/10 shadow-subtle py-3.5 px-5 group">
+              <summary className="cursor-pointer text-xs font-bold text-slate-700 select-none flex items-center justify-between">
+                <span>Packaging Claims &amp; Warnings (Optional)</span>
+                <span className="text-[11px] font-medium text-slate-400 group-open:hidden">Show details</span>
+              </summary>
+              <div className="mt-3 space-y-2 text-xs text-slate-600 leading-relaxed">
+                {allergens.length > 0 && <p><strong className="text-slate-800">Allergens:</strong> {allergens.join(', ')}</p>}
+                {warnings.length > 0 && <p><strong className="text-slate-800">Warnings:</strong> {warnings.join('; ')}</p>}
+                {claims.length > 0 && <p><strong className="text-slate-800">Packaging Claims:</strong> {claims.join('; ')}</p>}
+                {usage.length > 0 && <p><strong className="text-slate-800">Usage:</strong> {usage.join('; ')}</p>}
+              </div>
+            </details>
+          )}
+        </div>
+      )}
 
       {/* ── Confirmation & Analyze CTA ── */}
-      <div className="card space-y-4">
+      <div className="bg-white rounded-3xl border border-brand-900/10 shadow-card p-5 sm:p-6 space-y-4">
         {!isUnreliable && (
-          <label className="flex items-start gap-2.5 cursor-pointer text-xs text-slate-600 dark:text-slate-300">
+          <label className={`flex items-start gap-3 cursor-pointer p-3.5 rounded-2xl border transition-colors text-xs ${
+            confirmProceed
+              ? 'bg-brand-50/70 border-brand-200 text-brand-950'
+              : 'bg-slate-50/70 border-slate-200/80 text-slate-600 hover:border-brand-200'
+          }`}>
             <input
               type="checkbox"
               checked={confirmProceed}
               onChange={e => setConfirmProceed(e.target.checked)}
-              className="mt-0.5 rounded border-slate-300 text-[#047857] focus:ring-[#10B981]"
+              className="mt-0.5 w-4 h-4 rounded border-slate-300 text-brand-700 focus:ring-brand-500"
             />
-            <span>
-              I have reviewed the complete list of <strong>{ingredients.length}</strong> ingredients and want to generate my personalized report.
+            <span className="leading-relaxed">
+              I have reviewed the complete list of <strong className="text-slate-900">{ingredients.length}</strong> ingredients and want to generate my personalized report.
             </span>
           </label>
         )}
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
             {onStartOver && (
               <button type="button" onClick={onStartOver} className="btn-secondary text-xs py-2.5 px-4 flex-1 sm:flex-initial">
                 ← Scan Another
@@ -417,9 +445,12 @@ export default function ExtractedInfoView({
             type="button"
             disabled={isUnreliable || (!confirmProceed && ingredients.length > 0)}
             onClick={handleProceed}
-            className="btn-primary w-full sm:w-auto px-6 py-3"
+            className="btn-primary w-full sm:w-auto px-7 py-3 disabled:opacity-45 disabled:cursor-not-allowed disabled:active:scale-100"
           >
-            Proceed to Full AI Analysis →
+            Proceed to Full AI Analysis
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+              <path d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
         </div>
       </div>
@@ -427,18 +458,19 @@ export default function ExtractedInfoView({
       {/* Full Image Preview Modal */}
       {showImageModal && imagePreviewUrl && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setShowImageModal(false)}
         >
-          <div className="relative max-w-2xl w-full bg-white dark:bg-[#111827] rounded-2xl p-3" onClick={e => e.stopPropagation()}>
+          <div className="relative max-w-2xl w-full bg-white rounded-3xl p-3 shadow-float" onClick={e => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => setShowImageModal(false)}
-              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-black/60 text-white text-sm font-bold flex items-center justify-center"
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white text-sm font-bold flex items-center justify-center transition-colors"
+              aria-label="Close preview"
             >
               ×
             </button>
-            <img src={imagePreviewUrl} alt="Full product label" className="w-full max-h-[80vh] object-contain rounded-xl" />
+            <img src={imagePreviewUrl} alt="Full product label" className="w-full max-h-[80vh] object-contain rounded-2xl" />
           </div>
         </div>
       )}
