@@ -22,6 +22,35 @@ const {
   generateSessionId
 } = require('../middleware/sessionMiddleware');
 
+const COMMON_WEAK_PASSWORDS = new Set([
+  'password', 'password1', 'password123', '12345678', '123456789', '1234567890',
+  'qwerty12', 'qwerty123', 'abc12345', 'admin123', 'welcome1', 'letmein1',
+  'iloveyou1', 'parakh123', '00000000', '11111111', 'aaaaaaaa'
+]);
+
+function validateRegistrationPassword(password) {
+  if (!password || typeof password !== 'string') {
+    return 'Password is required.';
+  }
+  if (password.length < 8) {
+    return 'Password must be at least 8 characters long.';
+  }
+  if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return 'Password must include at least one letter and one number.';
+  }
+  const lower = password.toLowerCase();
+  if (COMMON_WEAK_PASSWORDS.has(lower)) {
+    return 'This password is too common. Please choose a more unique password.';
+  }
+  if (/^(.)\1+$/.test(password)) {
+    return 'Password cannot consist of a single repeated character.';
+  }
+  if (/(?:012345|123456|234567|345678|456789|abcdef|qwerty)/i.test(password) && password.length < 12) {
+    return 'Avoid predictable sequences like "123456" or "abcdef" in short passwords.';
+  }
+  return null;
+}
+
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64).toString('hex');
@@ -67,8 +96,9 @@ router.post('/signup', async (req, res) => {
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ error: true, message: 'Please enter a valid email address.' });
     }
-    if (!password || typeof password !== 'string' || password.length < 6) {
-      return res.status(400).json({ error: true, message: 'Password must be at least 6 characters long.' });
+    const passwordError = validateRegistrationPassword(password);
+    if (passwordError) {
+      return res.status(400).json({ error: true, message: passwordError });
     }
 
     const existing = await User.findOne({ email: cleanEmail }).lean();
