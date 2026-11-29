@@ -110,9 +110,81 @@ function detectCategory(text) {
 }
 
 /**
+ * isCorruptedOcrIdentity
+ * Detects corrupted OCR gibberish, unbalanced brackets, symbol soup, or
+ * repeated-character artifacts while allowing valid uppercase, alphanumeric,
+ * and scientific product/brand names (e.g. "SPF 50", "DOT & KEY", "Vitamin B3").
+ */
+function isCorruptedOcrIdentity(line) {
+  if (!line || typeof line !== 'string') return true;
+  const trimmed = line.trim();
+  if (trimmed.length < 2 || trimmed.length > 70) return true;
+
+  // Reject unbalanced parentheses or brackets (e.g. "DOT (5 KEY")
+  const openParens = (trimmed.match(/\(/g) || []).length;
+  const closeParens = (trimmed.match(/\)/g) || []).length;
+  const openBrackets = (trimmed.match(/\[/g) || []).length;
+  const closeBrackets = (trimmed.match(/\]/g) || []).length;
+  if (openParens !== closeParens || openBrackets !== closeBrackets) return true;
+
+  // Reject 3+ identical consecutive letters (e.g. "RRR", "TTT" in OCR gibberish)
+  if (/([a-zA-Z])\1\1/.test(trimmed)) return true;
+
+  // Reject 6+ consecutive consonants (e.g. "LTATCAT" / "RRFTAR")
+  if (/[bcdfghjklmnpqrstvwxyzBCDFGHJKLMNPQRSTVWXYZ]{6,}/.test(trimmed)) return true;
+
+  const words = trimmed.split(/\s+/).filter(Boolean);
+  // Reject giant unspaced alphabetic tokens (>= 22 chars) typical of merged OCR noise
+  if (words.some(w => /^[a-zA-Z]{22,}$/.test(w))) return true;
+
+  // Reject lines dominated by non-letter noise or isolated single-digit/symbol glitches
+  const letters = (trimmed.match(/[a-zA-Z]/g) || []).length;
+  if (letters < 2 || letters / trimmed.length < 0.45) return true;
+
+  return false;
+}
+
+/**
+ * scoreIdentityCandidate
+ * Scores a product name or brand candidate from an extraction result so
+ * mergeExtractions picks the most credible candidate regardless of image order.
+ */
+function scoreIdentityCandidate(candidate, ext, isBrand = false) {
+  if (!candidate || isCorruptedOcrIdentity(candidate)) return -1;
+
+  const meta = ext?.extractionMetadata || {};
+  const ocrConf = typeof meta.ocrConfidence === 'number' ? meta.ocrConfidence : 65;
+  let score = ocrConf;
+
+  const words = candidate.trim().split(/\s+/).filter(Boolean);
+  // Prefer concise, natural-length titles/brands
+  if (isBrand) {
+    if (words.length >= 1 && words.length <= 4 && candidate.length <= 35) score += 20;
+    if (/\b(pvt|ltd|llp|inc|corp|labs?|pharma|cosmetics\s+co)\b/i.test(candidate)) score -= 25;
+  } else {
+    if (words.length >= 2 && words.length <= 8) score += 15;
+    if (candidate.length >= 4 && candidate.length <= 45) score += 10;
+  }
+
+  // Front-label / non-ingredient-dense images are stronger sources for product identity
+  const ingCount = Array.isArray(ext?.ingredients) ? ext.ingredients.length : 0;
+  if (!meta.ingredientsFoundHeader && ingCount === 0) {
+    score += 20;
+  }
+
+  // Penalize isolated digits inside word-like titles unless part of a known pattern like SPF 50, B3, 10%, 24H
+  if (/\s\d\s/.test(candidate) && !/\b(spf|vit|vitamin|step|no|phase|type|factor)\s+\d/i.test(candidate)) {
+    score -= 20;
+  }
+
+  return score;
+}
+
+/**
  * extractBrandAndName
  * Identifies likely product name and brand from top lines of OCR text before ingredients.
- * Strictly filters out usage instructions, directions, addresses, and packaging noise.
+ * Strictly filters out usage instructions, directions, addresses, manufacturer lines,
+ * packaging noise, and corrupted OCR strings.
  */
 function extractBrandAndName(text, category) {
   if (!text) return { name: null, brand: null };
@@ -125,26 +197,31 @@ function extractBrandAndName(text, category) {
   let brand = null;
   let name = null;
 
-  const USAGE_OR_ADDRESS_RE = /\b(apply|massage|rinse|wash|lather|take\s+\d+|shake\s+well|use\s+(?:daily|twice|once|morning|evening|night)|avoid\s+contact|discontinue|patch\s+test|keep\s+out\s+of\s+reach|consume|dosage|how\s+to\s+use|directions?|for\s+external\s+use|store\s+in|keep\s+in\s+a\s+cool|gently|liberally|evenly|affected\s+area|face\s+and\s+neck|wet\s+skin|damp\s+skin|follow\s+with|manufactured|marketed|distributed|imported|packed\s+by|customer\s+care|toll\s+free|helpline|feedback|email|www\.|https?:|plot\s+no|industrial\s+area|pin\s*code|lic\.?\s*no|not\s+suitable|suitable\s+for|dermatologically\s+tested|clinically\s+proven|100%\s*safe|caution|warning|made\s+in|net\s*weight|net\s*vol|net\s*qty|mrp|batch|use\s+before|best\s+before|paraben\s*free|sulfate\s*free|fragrance\s*free)\b/i;
+  const USAGE_OR_ADDRESS_RE = /\b(apply|massage|rinse|wash|lather|take\s+\d+|shake\s+well|use\s+(?:daily|twice|once|morning|evening|night)|avoid\s+contact|discontinue|patch\s+test|keep\s+out\s+of\s+reach|consume|dosage|how\s+to\s+use|directions?|for\s+external\s+use|store\s+in|keep\s+in\s+a\s+cool|gently|liberally|evenly|affected\s+area|face\s+and\s+neck|wet\s+skin|damp\s+skin|follow\s+with|manufactured|mfd\.?\s*by|marketed|distributed|imported|packed\s+by|customer\s+care|toll\s+free|helpline|feedback|email|www\.|https?:|plot\s+no|industrial\s+area|pin\s*code|lic\.?\s*no|not\s+suitable|suitable\s+for|dermatologically\s+tested|clinically\s+proven|100%\s*safe|caution|warning|made\s+in|net\s*weight|net\s*vol|net\s*qty|mrp|batch|use\s+before|best\s+before|paraben\s*free|sulfate\s*free|fragrance\s*free)\b/i;
 
   const isLikelySentenceOrNoise = (line) => {
     if (!line || line.length < 3 || line.length > 65) return true;
+    if (isCorruptedOcrIdentity(line)) return true;
     if (USAGE_OR_ADDRESS_RE.test(line)) return true;
     if (/^(mfg|exp|batch|net wt|net vol|lic|fssai|bar code|~~|\*|to use|for best|in case of|contains|may contain)/i.test(line)) return true;
     if (/[@]/.test(line)) return true;
-    // Reject multi-clause sentences (2+ commas or ending period after many words)
     const commaCount = (line.match(/,/g) || []).length;
     const wordCount = line.split(/\s+/).length;
     if (commaCount >= 2 || (/\.$/.test(line) && wordCount >= 6)) return true;
     return false;
   };
 
-  // Search for explicit Brand: or Product: labels
+  // Search for explicit Brand: or Product: labels (do NOT treat manufacturer "Mfd by" as consumer brand)
   for (const line of lines) {
-    const brandMatch = line.match(/^(?:brand|brand name|mfd by|manufactured by|marketed by|by)\s*[:\-]\s*(.+)$/i);
+    const brandMatch = line.match(/^(?:brand|brand name|marketed by)\s*[:\-]\s*(.+)$/i);
     if (brandMatch && brandMatch[1]) {
       const candidate = brandMatch[1].split(',')[0].trim();
-      if (candidate.length >= 2 && candidate.length <= 45 && !USAGE_OR_ADDRESS_RE.test(candidate)) {
+      if (
+        candidate.length >= 2 &&
+        candidate.length <= 45 &&
+        !USAGE_OR_ADDRESS_RE.test(candidate) &&
+        !isCorruptedOcrIdentity(candidate)
+      ) {
         brand = candidate;
       }
     }
@@ -170,7 +247,10 @@ function extractBrandAndName(text, category) {
       // Look for line with registered/trademark symbols ® or ™ for brand
       for (const line of topLines) {
         if (!brand && /[®™]/.test(line)) {
-          brand = line.replace(/[®™]/g, '').trim();
+          const cleaned = line.replace(/[®™]/g, '').trim();
+          if (!isCorruptedOcrIdentity(cleaned)) {
+            brand = cleaned;
+          }
         }
       }
 
@@ -190,7 +270,7 @@ function extractBrandAndName(text, category) {
       // Second line as brand if brand still missing
       if (!brand && nonBrandLines.length > 1) {
         const candidateBrand = nonBrandLines[1];
-        if (candidateBrand !== name && candidateBrand.length >= 2 && candidateBrand.length <= 40) {
+        if (candidateBrand !== name && candidateBrand.length >= 2 && candidateBrand.length <= 40 && !isCorruptedOcrIdentity(candidateBrand)) {
           brand = candidateBrand;
         }
       }
@@ -198,8 +278,11 @@ function extractBrandAndName(text, category) {
   }
 
   // Clean trailing punctuation or noise symbols
-  if (name) name = name.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9.\- ]+$/g, '').trim() || null;
-  if (brand) brand = brand.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9.\- ]+$/g, '').trim() || null;
+  if (name) name = name.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9.\- %&+()]+$/g, '').trim() || null;
+  if (brand) brand = brand.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9.\- &]+$/g, '').trim() || null;
+
+  if (name && isCorruptedOcrIdentity(name)) name = null;
+  if (brand && isCorruptedOcrIdentity(brand)) brand = null;
 
   return { name, brand };
 }
@@ -866,15 +949,29 @@ function mergeExtractions(extractions = []) {
   if (valid.length === 0) return extractProductAndIngredients('');
   if (valid.length === 1) return valid[0];
 
-  // 1. Product identity: prefer entries with confirmed name/brand (often front label)
+  // 1. Product identity: score candidates across all images (order-independent)
   let bestName = null;
+  let bestNameScore = -1;
   let bestBrand = null;
+  let bestBrandScore = -1;
   let bestCategory = 'unknown';
 
   for (const ext of valid) {
     const p = ext.product || {};
-    if (!bestName && p.name) bestName = p.name;
-    if (!bestBrand && p.brand) bestBrand = p.brand;
+    if (p.name) {
+      const s = scoreIdentityCandidate(p.name, ext, false);
+      if (s > bestNameScore) {
+        bestNameScore = s;
+        bestName = p.name;
+      }
+    }
+    if (p.brand) {
+      const s = scoreIdentityCandidate(p.brand, ext, true);
+      if (s > bestBrandScore) {
+        bestBrandScore = s;
+        bestBrand = p.brand;
+      }
+    }
     if (bestCategory === 'unknown' && p.category && p.category !== 'unknown') {
       bestCategory = p.category;
     }
