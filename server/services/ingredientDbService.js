@@ -10,6 +10,10 @@ const { isDbConnected } = require('../config/db');
 // In-memory fallback dataset for development when MongoDB is offline
 const inMemoryIngredients = new Map();
 
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
  * getIngredientByCanonicalName
  * Finds canonical ingredient by name or alias.
@@ -17,14 +21,15 @@ const inMemoryIngredients = new Map();
 async function getIngredientByCanonicalName(name) {
   if (!name) return null;
   const cleanName = name.trim();
+  const safePattern = `^${escapeRegex(cleanName)}$`;
 
   if (isDbConnected()) {
     try {
       const doc = await Ingredient.findOne({
         $or: [
-          { canonical_name: { $regex: `^${cleanName}$`, $options: 'i' } },
-          { aliases: { $regex: `^${cleanName}$`, $options: 'i' } },
-          { inci_name: { $regex: `^${cleanName}$`, $options: 'i' } }
+          { canonical_name: { $regex: safePattern, $options: 'i' } },
+          { aliases: { $regex: safePattern, $options: 'i' } },
+          { inci_name: { $regex: safePattern, $options: 'i' } }
         ]
       }).lean();
 
@@ -57,11 +62,12 @@ async function searchIngredients(query) {
 
   if (isDbConnected()) {
     try {
+      const safeQuery = escapeRegex(query.trim());
       const docs = await Ingredient.find({
         $or: [
-          { canonical_name: { $regex: query, $options: 'i' } },
-          { aliases: { $regex: query, $options: 'i' } },
-          { inci_name: { $regex: query, $options: 'i' } }
+          { canonical_name: { $regex: safeQuery, $options: 'i' } },
+          { aliases: { $regex: safeQuery, $options: 'i' } },
+          { inci_name: { $regex: safeQuery, $options: 'i' } }
         ]
       }).limit(20).lean();
       return docs;

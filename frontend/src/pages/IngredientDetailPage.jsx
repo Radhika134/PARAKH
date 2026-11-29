@@ -51,52 +51,65 @@ const COLOR_MAP = {
 /**
  * Build a structured ingredient view from a raw Phase 7 ingredient record.
  */
-function fromAnalysisIngredient(ingr, reportCitations) {
+function fromAnalysisIngredient(ingr, reportCitations, activeReport) {
   if (!ingr) return null
 
   const name = ingr.name || ingr.originalText || 'Unknown Ingredient'
+  const assessment = activeReport?.personalized_assessment || {}
+  const personalizationStatus = assessment.personalization_status || (assessment.alignment_status === 'GENERAL' ? 'GENERAL' : 'PERSONALIZED')
+  const preferencesConsidered = Array.isArray(assessment.preferences_considered) ? assessment.preferences_considered : []
 
   // Map linked evidenceIds to full citation objects from the report
   const linkedCitations = Array.isArray(ingr.evidenceIds) && Array.isArray(reportCitations)
     ? reportCitations.filter(c => ingr.evidenceIds.includes(c.evidence_id))
     : []
 
-  const statusColor = ingr.evidenceStatus === 'SUPPORTED' ? 'brand'
-    : ingr.evidenceStatus === 'CAUTION' || ingr.evidenceStatus === 'FLAG' ? 'amber'
-    : 'brand'
+  const isSupported = ingr.evidenceStatus === 'SUPPORTED'
+  const statusColor = isSupported
+    ? 'brand'
+    : ingr.evidenceStatus === 'CAUTION' || ingr.evidenceStatus === 'FLAG'
+    ? 'amber'
+    : 'amber'
 
   const regulatoryStatus = linkedCitations.length > 0
     ? linkedCitations.map(c => ({
         authority: c.authority || c.source_name || 'Reference',
         status:    c.year ? `Cited ${c.year}` : 'Cited Reference',
         detail:    c.section || `Source: ${c.source_name || c.authority}`,
-        color:     statusColor,
+        color:     'brand',
       }))
     : [{
-        authority: ingr.evidenceStatus === 'SUPPORTED' ? 'Evidence Database' : 'Evidence Database',
-        status:    ingr.evidenceStatus === 'SUPPORTED' ? 'Supported' : 'Limited Evidence',
-        detail:    ingr.explanation || 'Evidence details retrieved from ingredient database.',
+        authority: 'Reference Library',
+        status:    isSupported ? 'Supported' : 'Limited Evidence',
+        detail:    isSupported
+          ? (ingr.explanation || 'Supported by retrieved reference sources.')
+          : 'No direct regulatory monograph or study citation was matched in the current reference library. Any formulation notes above are general AI context rather than independently verified evidence.',
         color:     statusColor,
       }]
 
   const evidence = linkedCitations.map(c => ({
     source: c.authority || c.source_name || 'Reference',
     ref:    [c.section, c.year].filter(Boolean).join(' · ') || c.evidence_id || '',
-    quote:  c.section || `${c.authority || c.source_name} — cited by PARAKH AI analysis.`,
+    quote:  c.quote || c.section || `${c.authority || c.source_name} — cited by PARAKH AI analysis.`,
     url:    c.url || null
   }))
 
   return {
     name,
-    aliases:          ingr.originalText && ingr.originalText.toLowerCase() !== name.toLowerCase() ? [ingr.originalText] : [],
-    function:         ingr.evidenceStatus === 'SUPPORTED' ? 'Evidence-Supported Ingredient' : 'Identified Ingredient',
-    description:      ingr.explanation || 'No detailed explanation available for this ingredient from the retrieved evidence.',
-    uncertainties:    Array.isArray(ingr.uncertainties) ? ingr.uncertainties : [],
-    preferenceFlags:  Array.isArray(ingr.preferenceFlags) ? ingr.preferenceFlags : [],
-    evidenceStatus:   ingr.evidenceStatus,
+    aliases:               ingr.originalText && ingr.originalText.toLowerCase() !== name.toLowerCase() ? [ingr.originalText] : [],
+    function:              ingr.role || (isSupported ? 'Evidence-Supported Ingredient' : 'Formulation Ingredient'),
+    description:           ingr.explanation || 'Identified on the product label; limited reference details available.',
+    benefits:              ingr.benefits || null,
+    concerns:              ingr.concerns || null,
+    preference_relation:   ingr.preference_relation || null,
+    personalizationStatus,
+    preferencesConsidered,
+    uncertainties:         Array.isArray(ingr.uncertainties) ? ingr.uncertainties : [],
+    preferenceFlags:       Array.isArray(ingr.preferenceFlags) ? ingr.preferenceFlags : [],
+    evidenceStatus:        ingr.evidenceStatus,
     regulatoryStatus,
     evidence,
-    fromReport:       true,
+    fromReport:            true,
   }
 }
 
@@ -142,7 +155,7 @@ function IngredientDetailPage() {
     const selName = (selectedIngredient.name || selectedIngredient.originalText || '').toLowerCase().replace(/[\s_]+/g, '-')
     if (selName === slug || slug.includes(selName.substring(0, Math.min(selName.length, 10)))) {
       const reportCitations = activeReport?.evidence_citations || []
-      ingredient = fromAnalysisIngredient(selectedIngredient, reportCitations)
+      ingredient = fromAnalysisIngredient(selectedIngredient, reportCitations, activeReport)
       fromReport = true
     }
   }
@@ -156,7 +169,7 @@ function IngredientDetailPage() {
     })
     if (matched) {
       const reportCitations = activeReport?.evidence_citations || []
-      ingredient = fromAnalysisIngredient(matched, reportCitations)
+      ingredient = fromAnalysisIngredient(matched, reportCitations, activeReport)
       fromReport = true
     }
   }
@@ -294,13 +307,52 @@ function IngredientDetailPage() {
 
         {/* ── What Is It? ── */}
         <div className="bg-white rounded-3xl border border-brand-900/8 shadow-card p-6 md:p-8 mb-6">
-          <h2 className="text-lg font-bold text-brand-900 mb-3 flex items-center gap-2">
-            <span className="text-xl">🔬</span> What is it?
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h2 className="text-lg font-bold text-brand-900 flex items-center gap-2">
+              <span className="text-xl">🔬</span> What is it?
+            </h2>
+            {fromReport && (
+              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                {ingredient.evidenceStatus === 'SUPPORTED'
+                  ? 'Reference-Supported'
+                  : 'General AI Formulation Context'}
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">{ingredient.description}</p>
+
+          {(ingredient.benefits || ingredient.concerns || ingredient.preference_relation || (fromReport && ingredient.personalizationStatus === 'GENERAL')) && (
+            <div className="mt-4 space-y-2.5">
+              {ingredient.benefits && (
+                <div className="p-3.5 rounded-xl bg-brand-50/70 border border-brand-200/80 text-xs text-slate-700 leading-relaxed">
+                  <strong className="text-brand-800">Potential Benefits:</strong> {ingredient.benefits}
+                </div>
+              )}
+              {ingredient.concerns && (
+                <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+                  <strong>Relevant Concerns:</strong> {ingredient.concerns}
+                </div>
+              )}
+              {ingredient.preference_relation ? (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 leading-relaxed">
+                  <strong>Personal Relevance:</strong> {ingredient.preference_relation}
+                  {ingredient.preferencesConsidered?.length > 0 && (
+                    <span className="block text-[11px] text-slate-500 mt-1">
+                      Report profile: {ingredient.preferencesConsidered.join(', ')}
+                    </span>
+                  )}
+                </div>
+              ) : (fromReport && ingredient.personalizationStatus === 'GENERAL') ? (
+                <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+                  <strong>Personal Relevance:</strong> This report was generated as a general assessment (no relevant preferences were set at the time of analysis).
+                </div>
+              ) : null}
+            </div>
+          )}
+
           {ingredient.uncertainties && ingredient.uncertainties.length > 0 && (
             <div className="mt-4 p-3 rounded-xl bg-slate-50 border border-slate-200">
-              <p className="text-xs font-semibold text-slate-600 mb-1">Noted Uncertainties</p>
+              <p className="text-xs font-semibold text-slate-600 mb-1">Noted Uncertainties &amp; Limitations</p>
               <ul className="list-disc list-inside space-y-0.5">
                 {ingredient.uncertainties.map((u, i) => (
                   <li key={i} className="text-xs text-slate-500 italic">{u}</li>

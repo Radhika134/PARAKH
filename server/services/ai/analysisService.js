@@ -341,6 +341,49 @@ class AnalysisService {
   }
 
   /**
+   * Extracts safe internal lookup terms for explicit ingredient combination markers
+   * (e.g., "Glyceryl Stearate [and] PEG-100 Stearate" -> ["Glyceryl Stearate", "PEG-100 Stearate"])
+   * without altering the confirmed ingredient name or count.
+   * Does NOT blindly split on the word "and".
+   */
+  extractLookupComponents(name) {
+    if (!name || typeof name !== 'string') return [];
+    const components = [];
+
+    // Split only on explicit combination markers: [and], [&], +
+    if (/\s*\[(?:and|&)\]\s*|\s+\+\s+/i.test(name)) {
+      const parts = name
+        .split(/\s*\[(?:and|&)\]\s*|\s+\+\s+/i)
+        .map(p => p.trim())
+        .filter(p => p.length >= 2);
+      components.push(...parts);
+    }
+
+    // Also include parenthetical base/synonym (e.g., "Vitamin C (Ascorbic Acid)")
+    const parenMatch = name.match(/^([^(]+?)\s*\(([^)]+)\)\s*$/);
+    if (parenMatch) {
+      const base = parenMatch[1].trim();
+      const inner = parenMatch[2].trim();
+      if (base.length >= 2) components.push(base);
+      if (inner.length >= 2) components.push(inner);
+    }
+
+    return Array.from(new Set(components.filter(c => c.toLowerCase() !== name.trim().toLowerCase())));
+  }
+
+  /**
+   * Normalizes an ingredient name for resilient matching between confirmed label names
+   * and Gemini output (e.g., ignoring [and] brackets vs plain "and").
+   */
+  normalizeIngredientKey(name) {
+    return (name || '')
+      .toLowerCase()
+      .replace(/[\[\]()]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /**
    * Performs RAG retrieval for extracted ingredients.
    * Limits queries to maxIngredients to control latency and avoid token blowup.
    *
@@ -356,58 +399,82 @@ class AnalysisService {
     const evidenceChunks = [];
     const ingredientCoverage = {};
 
+    const addRagResults = (ragResult, queryKey, validForThis) => {
+      if (ragResult.canonicalIngredient) {
+        const cName = ragResult.canonicalIngredient.canonical_name;
+        if (!canonicalMap.has(cName.toLowerCase())) {
+          canonicalMap.set(cName.toLowerCase(), ragResult.canonicalIngredient);
+          canonicalList.push(ragResult.canonicalIngredient);
+        }
+        canonicalMap.set(queryKey.toLowerCase(), ragResult.canonicalIngredient);
+      }
+
+      if (ragResult.results && ragResult.results.length > 0) {
+        for (const res of ragResult.results) {
+          const meta = res.metadata || {};
+          const id = meta.chunkId || res.id || `EVID_${validEvidenceMap.size + 1}`;
+
+          const evidenceItem = {
+            id,
+            text: res.text,
+            score: res.score,
+            metadata: {
+              sourceId: meta.sourceId || 'KS-REG',
+              title: meta.title || 'Regulatory Standard',
+              authority: meta.authority || 'REGULATORY_AUTHORITY',
+              section: meta.section || '',
+              year: meta.year || 2022,
+              url: meta.url || '',
+              chunkId: id
+            }
+          };
+
+          if (!validEvidenceMap.has(id)) {
+            validEvidenceMap.set(id, evidenceItem);
+            evidenceChunks.push(evidenceItem);
+          }
+          if (!validForThis.includes(id)) {
+            validForThis.push(id);
+          }
+        }
+      }
+    };
+
     for (const ing of targetIngredients) {
       const query = ing.name;
       try {
-        const ragResult = await retrievalService.retrieve(query, 3);
-
-        if (ragResult.canonicalIngredient) {
-          const cName = ragResult.canonicalIngredient.canonical_name;
-          if (!canonicalMap.has(cName.toLowerCase())) {
-            canonicalMap.set(cName.toLowerCase(), ragResult.canonicalIngredient);
-            canonicalMap.set(query.toLowerCase(), ragResult.canonicalIngredient);
-            canonicalList.push(ragResult.canonicalIngredient);
-          }
-        }
-
         const validForThis = [];
-        if (ragResult.results && ragResult.results.length > 0) {
-          for (const res of ragResult.results) {
-            const meta = res.metadata || {};
-            const id = meta.chunkId || res.id || `EVID_${validEvidenceMap.size + 1}`;
+        const ragResult = await retrievalService.retrieve(query, 3);
+        addRagResults(ragResult, query, validForThis);
 
-            const evidenceItem = {
-              id,
-              text: res.text,
-              score: res.score,
-              metadata: {
-                sourceId: meta.sourceId || 'KS-REG',
-                title: meta.title || 'Regulatory Standard',
-                authority: meta.authority || 'REGULATORY_AUTHORITY',
-                section: meta.section || '',
-                year: meta.year || 2022,
-                url: meta.url || '',
-                chunkId: id
-              }
-            };
+        let usedComponentLookup = false;
+        const matchedComponents = [];
 
-            if (!validEvidenceMap.has(id)) {
-              validEvidenceMap.set(id, evidenceItem);
-              evidenceChunks.push(evidenceItem);
+        // If full combined name had no direct canonical/RAG match, check explicit components internally
+        if (validForThis.length === 0 && !ragResult.canonicalIngredient) {
+          const components = this.extractLookupComponents(query);
+          for (const comp of components) {
+            const compRag = await retrievalService.retrieve(comp, 2);
+            const beforeCount = validForThis.length;
+            addRagResults(compRag, comp, validForThis);
+            if (compRag.canonicalIngredient || validForThis.length > beforeCount) {
+              usedComponentLookup = true;
+              matchedComponents.push(comp);
             }
-            validForThis.push(id);
           }
         }
 
         ingredientCoverage[ing.name] = {
           hasEvidence: validForThis.length > 0,
           evidenceIds: validForThis,
-          hasCanonical: Boolean(ragResult.canonicalIngredient)
+          hasCanonical: Boolean(ragResult.canonicalIngredient) || matchedComponents.length > 0,
+          usedComponentLookup,
+          matchedComponents
         };
 
       } catch (err) {
         console.warn(`[AnalysisService] RAG retrieval error for "${query}":`, err.message);
-        ingredientCoverage[ing.name] = { hasEvidence: false, evidenceIds: [], hasCanonical: false };
+        ingredientCoverage[ing.name] = { hasEvidence: false, evidenceIds: [], hasCanonical: false, usedComponentLookup: false, matchedComponents: [] };
       }
     }
 
@@ -524,16 +591,24 @@ class AnalysisService {
     // 3. Assemble all_ingredients list ensuring all extracted ingredients are present
     const rawAll = Array.isArray(breakdown.all_ingredients) ? breakdown.all_ingredients : [];
     const allIngredientsMap = new Map();
+    const normalizedIngredientsMap = new Map();
     rawAll.forEach(ing => {
-      if (ing && ing.name) allIngredientsMap.set(ing.name.toLowerCase(), ing);
+      if (ing && ing.name) {
+        allIngredientsMap.set(ing.name.toLowerCase(), ing);
+        normalizedIngredientsMap.set(this.normalizeIngredientKey(ing.name), ing);
+      }
     });
 
     const finalAllIngredients = extraction.ingredients.map(ing => {
       const lower = ing.name.toLowerCase();
-      const geminiIng = allIngredientsMap.get(lower) || {};
-      const coverage = ingredientCoverage[ing.name] || { hasEvidence: false, evidenceIds: [] };
+      const normKey = this.normalizeIngredientKey(ing.name);
+      const geminiIng = allIngredientsMap.get(lower) || normalizedIngredientsMap.get(normKey) || {};
+      const coverage = ingredientCoverage[ing.name] || { hasEvidence: false, evidenceIds: [], usedComponentLookup: false, matchedComponents: [] };
 
-      const cleanIds = cleanEvidenceIds(geminiIng.evidenceIds || coverage.evidenceIds);
+      const rawIds = Array.isArray(geminiIng.evidenceIds) && geminiIng.evidenceIds.length > 0
+        ? geminiIng.evidenceIds
+        : coverage.evidenceIds;
+      const cleanIds = cleanEvidenceIds(rawIds);
       const evidenceStatus = cleanIds.length > 0 ? 'SUPPORTED' : 'INSUFFICIENT_EVIDENCE';
 
       const prefFlags = Array.isArray(geminiIng.preferenceFlags) ? [...geminiIng.preferenceFlags] : [];
@@ -543,6 +618,9 @@ class AnalysisService {
       });
 
       const uncertainties = Array.isArray(geminiIng.uncertainties) ? [...geminiIng.uncertainties] : [];
+      if (coverage.usedComponentLookup && coverage.matchedComponents?.length > 0) {
+        uncertainties.push(`Reference lookup matched individual component(s) (${coverage.matchedComponents.join(', ')}); evidence for one component does not automatically cover the entire blend.`);
+      }
       if (evidenceStatus === 'INSUFFICIENT_EVIDENCE') {
         uncertainties.push('Insufficient verified evidence in our reference library.');
       }
