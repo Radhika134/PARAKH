@@ -100,6 +100,14 @@ function Navbar() {
 
           {user ? (
             <div className="hidden md:flex items-center gap-2.5">
+              {user.role === 'ADMIN' && (
+                <Link
+                  to="/admin"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-900 text-white text-xs font-bold hover:bg-brand-800 transition-colors shadow-sm"
+                >
+                  Admin
+                </Link>
+              )}
               <Link
                 to="/personalize"
                 className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-brand-50 border border-brand-200 text-brand-900 text-xs font-bold hover:bg-brand-100 transition-colors"
@@ -180,11 +188,18 @@ function Navbar() {
           ))}
           <div className="pt-2 space-y-2 border-t border-slate-100 mt-2">
             {user ? (
-              <div className="flex items-center justify-between px-3 py-2 bg-brand-50 rounded-xl">
+              <div className="flex items-center justify-between px-3 py-2 bg-brand-50 rounded-xl gap-2">
                 <span className="text-xs font-bold text-brand-900 truncate">{user.name || user.email}</span>
-                <button onClick={handleLogout} className="text-xs font-semibold text-red-600 hover:underline">
-                  Sign Out
-                </button>
+                <div className="flex items-center gap-3 shrink-0">
+                  {user.role === 'ADMIN' && (
+                    <Link to="/admin" onClick={() => setMobileOpen(false)} className="text-xs font-bold text-brand-800 hover:underline">
+                      Admin
+                    </Link>
+                  )}
+                  <button onClick={handleLogout} className="text-xs font-semibold text-red-600 hover:underline">
+                    Sign Out
+                  </button>
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-2">

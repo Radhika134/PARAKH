@@ -71,6 +71,7 @@ function formatUser(user) {
     user_id: user.user_id,
     name: user.name,
     email: user.email,
+    role: user.role || 'USER',
     created_at: user.created_at
   };
 }
@@ -112,6 +113,7 @@ router.post('/signup', async (req, res) => {
       name: cleanName,
       email: cleanEmail,
       password_hash: hashPassword(password),
+      role: 'USER',
       is_anonymous: false,
       last_active: new Date()
     });

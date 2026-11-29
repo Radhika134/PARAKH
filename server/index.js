@@ -42,11 +42,13 @@ app.use('/api/v1/rag',               ragRoutes);
 
 // Phase 8 & 10: Auth, Preferences, Report Persistence & History routes
 const authRouter        = require('./routes/auth');
+const adminRouter       = require('./routes/admin');
 const preferencesRouter = require('./routes/preferences');
 const reportRouter      = require('./routes/report');
 const historyRouter     = require('./routes/history');
 
 app.use('/api/v1/auth',        authRouter);
+app.use('/api/v1/admin',       adminRouter);
 app.use('/api/v1/preferences', preferencesRouter);
 app.use('/api/v1/reports',     reportRouter);
 app.use('/api/v1/history',     historyRouter);

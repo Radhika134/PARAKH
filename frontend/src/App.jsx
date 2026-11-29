@@ -10,6 +10,7 @@ import IngredientDetailPage from './pages/IngredientDetailPage'
 import PersonalizationPage  from './pages/PersonalizationPage'
 import HistoryPage          from './pages/HistoryPage'
 import AuthPage             from './pages/AuthPage'
+import AdminDashboardPage   from './pages/AdminDashboardPage'
 
 /**
  * App — root router config for PARAKH.
@@ -30,6 +31,7 @@ function App() {
           <Route path="/history"           element={<HistoryPage />} />
           <Route path="/signin"            element={<AuthPage initialMode="signin" />} />
           <Route path="/signup"            element={<AuthPage initialMode="signup" />} />
+          <Route path="/admin"             element={<AdminDashboardPage />} />
         </Routes>
       </BrowserRouter>
     </ErrorBoundary>

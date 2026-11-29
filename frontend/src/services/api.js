@@ -180,4 +180,21 @@ export async function saveUserPreferences(prefs) {
   return res.data
 }
 
+/* ─── Read-Only Admin Endpoints ─── */
+
+export async function getAdminOverview() {
+  const res = await api.get('/v1/admin/overview')
+  return res.data
+}
+
+export async function getAdminUsers({ search = '', page = 1, limit = 10 } = {}) {
+  const res = await api.get('/v1/admin/users', { params: { search, page, limit } })
+  return res.data
+}
+
+export async function getAdminReports({ search = '', category = 'all', page = 1, limit = 10 } = {}) {
+  const res = await api.get('/v1/admin/reports', { params: { search, category, page, limit } })
+  return res.data
+}
+
 export default api
