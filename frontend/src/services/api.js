@@ -8,7 +8,7 @@ import axios from 'axios'
  */
 
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   withCredentials: true,
   timeout: 75000,  // 75 seconds — accommodates cold-start OCR/RAG + AI retries
   headers: { 'Content-Type': 'application/json' },

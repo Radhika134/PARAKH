@@ -11,11 +11,19 @@ const PORT = process.env.PORT || 5001;
 connectDB();
 
 // ── Middleware ──────────────────────────────────────────────────────────────────
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
 const allowedOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
-if (process.env.CLIENT_URL) allowedOrigins.push(process.env.CLIENT_URL);
+if (process.env.CLIENT_URL) {
+  process.env.CLIENT_URL.split(',').map(u => u.trim()).filter(Boolean).forEach(u => {
+    if (!allowedOrigins.includes(u)) allowedOrigins.push(u);
+  });
+}
 
 app.use(cors({ origin: allowedOrigins, credentials: true }));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 app.use(sessionMiddleware);
 
 // ── Routes ──────────────────────────────────────────────────────────────────────

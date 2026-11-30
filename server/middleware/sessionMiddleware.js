@@ -13,7 +13,14 @@ const crypto = require('crypto');
 
 const COOKIE_NAME = 'parakh_session';
 const AUTH_COOKIE_NAME = 'parakh_auth';
-const SESSION_SECRET = process.env.SESSION_SECRET || 'parakh-session-hmac-salt-key-2026';
+const IS_PROD = process.env.NODE_ENV === 'production';
+const RAW_SECRET = (process.env.SESSION_SECRET || '').trim();
+
+if (IS_PROD && (!RAW_SECRET || RAW_SECRET.length < 32 || RAW_SECRET.includes('replace_with'))) {
+  throw new Error('[SECURITY] Strong SESSION_SECRET (>= 32 characters) is required when NODE_ENV=production.');
+}
+
+const SESSION_SECRET = RAW_SECRET || 'parakh-session-hmac-salt-key-2026';
 const MAX_AGE_SECONDS = 30 * 24 * 60 * 60; // 30 days
 
 /**
@@ -101,11 +108,13 @@ function generateSessionId() {
  */
 function buildCookieHeader(signedValue, cookieName = COOKIE_NAME, maxAge = MAX_AGE_SECONDS) {
   const isProd = process.env.NODE_ENV === 'production';
+  const useCrossOrigin = isProd && (process.env.COOKIE_SAMESITE || '').toLowerCase() === 'none';
+  const sameSite = useCrossOrigin ? 'SameSite=None' : 'SameSite=Lax';
   const parts = [
     `${cookieName}=${encodeURIComponent(signedValue)}`,
     'Path=/',
     'HttpOnly',
-    'SameSite=Lax',
+    sameSite,
     `Max-Age=${maxAge}`
   ];
   if (isProd) {
@@ -151,7 +160,11 @@ function sessionMiddleware(req, res, next) {
   if (origin && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method)) {
     const allowed = ['http://localhost:5173', 'http://127.0.0.1:5173', `http://localhost:${process.env.PORT || 5001}`];
     // In production, allowed can be extended via env
-    if (process.env.CLIENT_URL) allowed.push(process.env.CLIENT_URL);
+    if (process.env.CLIENT_URL) {
+      process.env.CLIENT_URL.split(',').map(u => u.trim()).filter(Boolean).forEach(u => {
+        if (!allowed.includes(u)) allowed.push(u);
+      });
+    }
 
     // If origin is not allowed, reject state-changing request
     if (!allowed.includes(origin)) {
