@@ -68,15 +68,56 @@ api.interceptors.response.use(
 
 /* ─── Health Check ─── */
 
-/** Check if the backend Express server is running. */
+const DIRECT_RENDER_HEALTH_URL = 'https://parakh-backend-j4c2.onrender.com/api/health'
+
+/** Check if the backend Express server is running via the same-origin proxy. */
 export async function getHealth(config = {}) {
   const res = await api.get('/health', {
-    timeout: 10000,
+    timeout: 15000,
     _skipRetry: true,
     _skipWakeEvent: true,
     ...config,
   })
   return res.data
+}
+
+/**
+ * Send a direct wake-up GET request to the Render backend health endpoint.
+ * Used only during cold-start recovery so Vercel proxy timeouts do not abort
+ * Render's boot process. Readiness is still confirmed via same-origin /api/health.
+ */
+export async function wakeDirectRenderBackend({ timeoutMs = 65000, signal } = {}) {
+  if (typeof fetch !== 'function') return { ok: false }
+
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+  const onExternalAbort = () => controller.abort()
+
+  if (signal) {
+    if (signal.aborted) {
+      clearTimeout(timeoutId)
+      return { ok: false }
+    }
+    signal.addEventListener('abort', onExternalAbort, { once: true })
+  }
+
+  try {
+    const res = await fetch(DIRECT_RENDER_HEALTH_URL, {
+      method: 'GET',
+      mode: 'cors',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: controller.signal,
+    })
+    return { ok: res.ok, status: res.status }
+  } catch {
+    return { ok: false }
+  } finally {
+    clearTimeout(timeoutId)
+    if (signal) {
+      signal.removeEventListener('abort', onExternalAbort)
+    }
+  }
 }
 
 /* ─── Phase 3: OCR + Quality Check ─── */
