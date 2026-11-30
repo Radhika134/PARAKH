@@ -119,10 +119,11 @@ async function searchProducts(query) {
 
   if (isDbConnected()) {
     try {
+      const safeQuery = String(query).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const docs = await Product.find({
         $or: [
-          { product_name: { $regex: query, $options: 'i' } },
-          { brand_name: { $regex: query, $options: 'i' } },
+          { product_name: { $regex: safeQuery, $options: 'i' } },
+          { brand_name: { $regex: safeQuery, $options: 'i' } },
           { barcode: query }
         ]
       }).limit(20).lean();

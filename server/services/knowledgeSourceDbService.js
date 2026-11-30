@@ -62,11 +62,12 @@ async function findChunksByKeyword(keyword) {
   if (!keyword) return [];
 
   const lowerKw = keyword.toLowerCase().trim();
+  const safeKw = lowerKw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   if (isDbConnected()) {
     try {
       const sources = await KnowledgeSource.find({
-        'content_chunks.ingredient_keyword': { $regex: lowerKw, $options: 'i' }
+        'content_chunks.ingredient_keyword': { $regex: safeKw, $options: 'i' }
       }).lean();
 
       const matchedChunks = [];
