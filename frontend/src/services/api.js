@@ -14,11 +14,68 @@ const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 })
 
+const TRANSIENT_STATUS_CODES = new Set([502, 503, 504])
+const MAX_GET_RETRIES = 2
+
+export function isTransientBackendError(error) {
+  if (!error) return false
+  const status = error.response?.status
+  if (TRANSIENT_STATUS_CODES.has(status)) return true
+  if (!error.response && (error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK' || error.message === 'Network Error')) {
+    return true
+  }
+  return false
+}
+
+function emitBackendEvent(name) {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(name))
+  }
+}
+
+api.interceptors.response.use(
+  (response) => {
+    emitBackendEvent('parakh:backend-ready')
+    return response
+  },
+  async (error) => {
+    const config = error?.config || {}
+    const method = (config.method || 'get').toLowerCase()
+
+    if (isTransientBackendError(error)) {
+      error.isColdStartError = true
+      error.originalMessage = error.message
+      error.userMessage = 'PARAKH services are starting up. Please try again in a moment.'
+      error.message = error.userMessage
+
+      if (!config._skipWakeEvent) {
+        emitBackendEvent('parakh:backend-waking')
+      }
+
+      // Only retry safe, idempotent GET requests (never POST/PUT/PATCH/DELETE)
+      const retryCount = config._retryCount || 0
+      if (method === 'get' && !config._skipRetry && retryCount < MAX_GET_RETRIES) {
+        config._retryCount = retryCount + 1
+        const delayMs = 2000 * config._retryCount
+        await new Promise((resolve) => setTimeout(resolve, delayMs))
+        return api(config)
+      }
+    }
+
+    return Promise.reject(error)
+  }
+)
+
 /* ─── Health Check ─── */
 
 /** Check if the backend Express server is running. */
-export async function getHealth() {
-  const res = await api.get('/health')
+export async function getHealth(config = {}) {
+  const res = await api.get('/health', {
+    timeout: 10000,
+    _skipRetry: true,
+    _skipWakeEvent: true,
+    ...config,
+  })
   return res.data
 }
 
