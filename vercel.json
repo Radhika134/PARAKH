@@ -8,7 +8,7 @@
     "api/index.js": {
       "maxDuration": 300,
       "includeFiles": "{server/eng.traineddata,data/vector_store.json}",
-      "excludeFiles": "{frontend/**,docs/**,stitch_parakh_product_intelligence_landing_page/**,server/tests/**,server/scripts/**,**/node_modules/onnxruntime-node/bin/napi-v3/darwin/**,**/node_modules/onnxruntime-node/bin/napi-v3/win32/**,**/node_modules/@img/sharp-darwin*,**/node_modules/@img/sharp-win32*,**/node_modules/@img/sharp-libvips-darwin*,**/node_modules/@img/sharp-libvips-win32*,**/node_modules/@xenova/transformers/.cache/**,**/node_modules/puppeteer-core/**,**/node_modules/jest/**,**/*.map}"
+      "excludeFiles": "{frontend/**,docs/**,stitch*/**,server/{tests,scripts}/**,**/onnxruntime-node/**/{darwin,win32}/**,**/@img/*{darwin,win32}*,**/@xenova/**/.cache/**,**/{puppeteer-core,jest}/**,**/*.map}"
     }
   },
   "rewrites": [
