@@ -1,23 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { getHealth, wakeDirectRenderBackend } from '../../services/api'
+import { getHealth } from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
 
-const MAX_WAKE_WINDOW_MS = 120_000
+const MAX_WAIT_WINDOW_MS = 120_000
 const RETRY_INTERVAL_MS = 5_000
 const SLOW_RESPONSE_SHOW_MS = 2_000
 
-function isLocalHostname() {
-  if (typeof window === 'undefined') return true
-  const host = window.location.hostname
-  return host === 'localhost' || host === '127.0.0.1'
-}
-
 /**
- * Non-blocking cold-start wake-up indicator.
- * Checks same-origin /api/health on app open; if the backend is cold-starting
- * (Render free-tier / Vercel proxy timeout / 502-504), triggers a direct wake-up
- * request to Render and polls same-origin /api/health for up to 120s until
- * readiness is confirmed, then dismisses automatically and stops all polling.
+ * Non-blocking backend readiness indicator.
+ * Checks same-origin /api/health on app open; if the backend is temporarily
+ * unavailable or cold-starting, displays a subtle status pill and retries for
+ * up to 120s until readiness is confirmed, then dismisses and stops polling.
  */
 export default function BackendStatusBanner() {
   const { refreshAuth } = useAuth()
@@ -32,10 +25,8 @@ export default function BackendStatusBanner() {
     let mounted = true
     let waking = false
     let polling = false
-    let directWakeTriggered = false
     let retryTimer = null
     let slowTimer = null
-    let wakeController = null
     let deadline = 0
 
     const clearTimers = () => {
@@ -47,20 +38,6 @@ export default function BackendStatusBanner() {
         clearTimeout(slowTimer)
         slowTimer = null
       }
-      if (wakeController) {
-        wakeController.abort()
-        wakeController = null
-      }
-    }
-
-    const triggerDirectWakeOnce = () => {
-      if (directWakeTriggered || isLocalHostname()) return
-      directWakeTriggered = true
-      wakeController = new AbortController()
-      wakeDirectRenderBackend({
-        timeoutMs: 65_000,
-        signal: wakeController.signal,
-      })
     }
 
     const showWakingBanner = () => {
@@ -68,7 +45,6 @@ export default function BackendStatusBanner() {
       if (mounted) {
         setIsWaking(true)
       }
-      triggerDirectWakeOnce()
     }
 
     const markReady = (shouldRefreshAuth) => {
@@ -76,7 +52,6 @@ export default function BackendStatusBanner() {
       clearTimers()
       polling = false
       waking = false
-      directWakeTriggered = false
       if (mounted) {
         setIsWaking(false)
       }
@@ -114,11 +89,9 @@ export default function BackendStatusBanner() {
 
         const remaining = deadline - Date.now()
         if (remaining <= 0) {
-          // Stop retrying after 120s — prevent infinite loading and continuous pings
           clearTimers()
           polling = false
           waking = false
-          directWakeTriggered = false
           setIsWaking(false)
           return
         }
@@ -133,8 +106,7 @@ export default function BackendStatusBanner() {
     const startWakeMonitor = (showImmediately) => {
       if (polling) return
       polling = true
-      directWakeTriggered = false
-      deadline = Date.now() + MAX_WAKE_WINDOW_MS
+      deadline = Date.now() + MAX_WAIT_WINDOW_MS
       if (showImmediately) {
         showWakingBanner()
       }
@@ -147,7 +119,6 @@ export default function BackendStatusBanner() {
       startWakeMonitor(true)
     }
 
-    // Only dismiss when a same-origin /api/* response confirms the proxy is ready
     const handleReady = () => {
       if (waking || polling) {
         markReady(true)

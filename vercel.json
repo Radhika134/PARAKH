@@ -1,0 +1,24 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "installCommand": "npm install --prefix frontend && npm install --prefix server",
+  "buildCommand": "npm --prefix frontend run build",
+  "outputDirectory": "frontend/dist",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 300,
+      "includeFiles": "{server/eng.traineddata,data/vector_store.json}",
+      "excludeFiles": "{frontend/**,docs/**,stitch_parakh_product_intelligence_landing_page/**,server/tests/**,server/scripts/**,**/node_modules/onnxruntime-node/bin/napi-v3/darwin/**,**/node_modules/onnxruntime-node/bin/napi-v3/win32/**,**/node_modules/@img/sharp-darwin*,**/node_modules/@img/sharp-win32*,**/node_modules/@img/sharp-libvips-darwin*,**/node_modules/@img/sharp-libvips-win32*,**/node_modules/@xenova/transformers/.cache/**,**/node_modules/puppeteer-core/**,**/node_modules/jest/**,**/*.map}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.js"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}

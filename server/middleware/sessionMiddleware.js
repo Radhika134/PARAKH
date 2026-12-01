@@ -159,6 +159,10 @@ function sessionMiddleware(req, res, next) {
   const origin = req.headers.origin;
   if (origin && ['POST', 'PUT', 'DELETE', 'PATCH'].includes(req.method)) {
     const allowed = ['http://localhost:5173', 'http://127.0.0.1:5173', `http://localhost:${process.env.PORT || 5001}`];
+    if (process.env.VERCEL_URL) {
+      const vercelOrigin = `https://${process.env.VERCEL_URL.trim()}`;
+      if (!allowed.includes(vercelOrigin)) allowed.push(vercelOrigin);
+    }
     // In production, allowed can be extended via env
     if (process.env.CLIENT_URL) {
       process.env.CLIENT_URL.split(',').map(u => u.trim()).filter(Boolean).forEach(u => {

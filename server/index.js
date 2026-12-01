@@ -2,20 +2,25 @@ require('dotenv').config();
 const express = require('express');
 const cors    = require('cors');
 const connectDB = require('./config/db');
+const { isDbConnected } = require('./config/db');
 const { sessionMiddleware } = require('./middleware/sessionMiddleware');
 
 const app  = express();
 const PORT = process.env.PORT || 5001;
 
-// Connect to MongoDB
+// Initiate MongoDB connection (reused & awaited per-request in serverless)
 connectDB();
 
 // ── Middleware ──────────────────────────────────────────────────────────────────
-if (process.env.NODE_ENV === 'production') {
+if (process.env.NODE_ENV === 'production' || process.env.VERCEL) {
   app.set('trust proxy', 1);
 }
 
 const allowedOrigins = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+if (process.env.VERCEL_URL) {
+  const vercelOrigin = `https://${process.env.VERCEL_URL.trim()}`;
+  if (!allowedOrigins.includes(vercelOrigin)) allowedOrigins.push(vercelOrigin);
+}
 if (process.env.CLIENT_URL) {
   process.env.CLIENT_URL.split(',').map(u => u.trim()).filter(Boolean).forEach(u => {
     if (!allowedOrigins.includes(u)) allowedOrigins.push(u);
@@ -25,6 +30,14 @@ if (process.env.CLIENT_URL) {
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(express.json({ limit: '1mb' }));
 app.use(sessionMiddleware);
+
+// Ensure MongoDB connection is ready before handling API v1 routes in serverless
+app.use('/api/v1', async (req, res, next) => {
+  if (!isDbConnected()) {
+    await connectDB();
+  }
+  next();
+});
 
 // ── Routes ──────────────────────────────────────────────────────────────────────
 
@@ -73,8 +86,12 @@ app.use((err, req, res, next) => {
   });
 });
 
-// ── Start ───────────────────────────────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`[PARAKH] Express server running on http://localhost:${PORT}`);
-  console.log('[PARAKH] OCR: tesseract.js (Node.js) | Quality: sharp (Node.js)');
-});
+// ── Start (local/standalone server only; Vercel imports `app` directly) ─────────
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`[PARAKH] Express server running on http://localhost:${PORT}`);
+    console.log('[PARAKH] OCR: tesseract.js (Node.js) | Quality: sharp (Node.js)');
+  });
+}
+
+module.exports = app;

@@ -1,15 +1,28 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
 let pipeline;
 let env;
+
+function configureTransformersEnv(transformersEnv) {
+  if (!transformersEnv) return;
+  transformersEnv.allowLocalModels = false;
+  transformersEnv.useBrowserCache = false;
+
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    const cacheDir = path.join(os.tmpdir(), 'transformers-cache');
+    fs.mkdirSync(cacheDir, { recursive: true });
+    transformersEnv.cacheDir = cacheDir;
+  }
+}
 
 // Try to load @xenova/transformers via require (in Node CJS) or dynamic import
 try {
   const transformers = require('@xenova/transformers');
   pipeline = transformers.pipeline;
   env = transformers.env;
-  if (env) {
-    env.allowLocalModels = false;
-    env.useBrowserCache = false;
-  }
+  configureTransformersEnv(env);
 } catch (error) {
   // ESM or Jest environment — will attempt dynamic import in initialize()
 }
@@ -32,10 +45,7 @@ class EmbeddingService {
         const transformers = await import('@xenova/transformers');
         pipeline = transformers.pipeline || transformers.default?.pipeline;
         env = transformers.env || transformers.default?.env;
-        if (env) {
-          env.allowLocalModels = false;
-          env.useBrowserCache = false;
-        }
+        configureTransformersEnv(env);
       } catch (dynamicImportErr) {
         console.warn('⚠️ @xenova/transformers unavailable, using deterministic mock fallback:', dynamicImportErr.message);
         return;

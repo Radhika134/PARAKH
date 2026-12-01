@@ -68,9 +68,7 @@ api.interceptors.response.use(
 
 /* ─── Health Check ─── */
 
-const DIRECT_RENDER_HEALTH_URL = 'https://parakh-backend-j4c2.onrender.com/api/health'
-
-/** Check if the backend Express server is running via the same-origin proxy. */
+/** Check if the backend Express server is running via the same-origin API. */
 export async function getHealth(config = {}) {
   const res = await api.get('/health', {
     timeout: 15000,
@@ -81,46 +79,70 @@ export async function getHealth(config = {}) {
   return res.data
 }
 
-/**
- * Send a direct wake-up GET request to the Render backend health endpoint.
- * Used only during cold-start recovery so Vercel proxy timeouts do not abort
- * Render's boot process. Readiness is still confirmed via same-origin /api/health.
- */
-export async function wakeDirectRenderBackend({ timeoutMs = 65000, signal } = {}) {
-  if (typeof fetch !== 'function') return { ok: false }
+/* ─── Phase 3: OCR + Quality Check ─── */
 
-  const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
-  const onExternalAbort = () => controller.abort()
+const MAX_SAFE_UPLOAD_BYTES = 3.2 * 1024 * 1024 // Stay safely under Vercel's 4.5 MB body limit
+const MAX_OCR_DIMENSION = 3000
 
-  if (signal) {
-    if (signal.aborted) {
-      clearTimeout(timeoutId)
-      return { ok: false }
+function loadImageFromFile(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      URL.revokeObjectURL(url)
+      resolve(img)
     }
-    signal.addEventListener('abort', onExternalAbort, { once: true })
+    img.onerror = (err) => {
+      URL.revokeObjectURL(url)
+      reject(err)
+    }
+    img.src = url
+  })
+}
+
+function canvasToBlob(canvas, type, quality) {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), type, quality)
+  })
+}
+
+/**
+ * Ensures uploaded label images stay within Vercel's 4.5 MB payload limit
+ * while preserving high resolution (up to 3000px) for ingredient readability.
+ * Files <= 3.2 MB are returned untouched.
+ */
+async function prepareImageForUpload(imageFile) {
+  if (!imageFile || typeof document === 'undefined' || imageFile.size <= MAX_SAFE_UPLOAD_BYTES) {
+    return imageFile
   }
 
   try {
-    const res = await fetch(DIRECT_RENDER_HEALTH_URL, {
-      method: 'GET',
-      mode: 'cors',
-      credentials: 'omit',
-      cache: 'no-store',
-      signal: controller.signal,
-    })
-    return { ok: res.ok, status: res.status }
-  } catch {
-    return { ok: false }
-  } finally {
-    clearTimeout(timeoutId)
-    if (signal) {
-      signal.removeEventListener('abort', onExternalAbort)
-    }
-  }
-}
+    const img = await loadImageFromFile(imageFile)
+    const maxDim = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height)
+    const scale = maxDim > MAX_OCR_DIMENSION ? MAX_OCR_DIMENSION / maxDim : 1
+    const width = Math.max(1, Math.round((img.naturalWidth || img.width) * scale))
+    const height = Math.max(1, Math.round((img.naturalHeight || img.height) * scale))
 
-/* ─── Phase 3: OCR + Quality Check ─── */
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return imageFile
+    ctx.drawImage(img, 0, 0, width, height)
+
+    const qualities = [0.92, 0.85, 0.78]
+    for (const q of qualities) {
+      const blob = await canvasToBlob(canvas, 'image/jpeg', q)
+      if (blob && (blob.size <= MAX_SAFE_UPLOAD_BYTES || q === qualities[qualities.length - 1])) {
+        const baseName = (imageFile.name || 'label').replace(/\.[^.]+$/, '')
+        return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg' })
+      }
+    }
+  } catch {
+    // Fall back to original file if browser canvas fails
+  }
+  return imageFile
+}
 
 /**
  * Run a 3-point image quality audit (blur, lighting, framing) on a product label.
@@ -129,8 +151,9 @@ export async function wakeDirectRenderBackend({ timeoutMs = 65000, signal } = {}
  * @returns {Promise<QualityAuditResponse>} — { passed, quality_score, metrics, failure_reasons, temp_image_id }
  */
 export async function checkImageQuality(imageFile) {
+  const prepared = await prepareImageForUpload(imageFile)
   const formData = new FormData()
-  formData.append('image', imageFile, imageFile.name)
+  formData.append('image', prepared, prepared.name)
 
   const res = await api.post('/v1/analyze/quality-check', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
@@ -145,8 +168,9 @@ export async function checkImageQuality(imageFile) {
  * @returns {Promise<OCRResult>} — { success, rawText, words, avgConfidence, wordCount, charCount }
  */
 export async function extractOcrText(imageFile) {
+  const prepared = await prepareImageForUpload(imageFile)
   const formData = new FormData()
-  formData.append('image', imageFile, imageFile.name)
+  formData.append('image', prepared, prepared.name)
 
   const res = await api.post('/v1/analyze/ocr', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },

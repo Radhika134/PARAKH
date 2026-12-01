@@ -21,6 +21,9 @@
  *   - Added `psm` field to result to aid debugging.
  */
 
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { createWorker } = require('tesseract.js');
 const sharp = require('sharp');
 
@@ -72,38 +75,53 @@ async function preprocessImage(imageBuffer) {
 }
 
 /**
+ * createOcrWorker
+ *
+ * Initializes a Tesseract.js worker configured for both local and serverless
+ * (read-only filesystem) execution using bundled eng.traineddata and /tmp cache.
+ */
+async function createOcrWorker() {
+  const cachePath = path.join(os.tmpdir(), 'tesseract-cache');
+  fs.mkdirSync(cachePath, { recursive: true });
+
+  const serverDir = path.resolve(__dirname, '..');
+  const bundledTrainedData = path.join(serverDir, 'eng.traineddata');
+
+  const workerOptions = {
+    logger: () => {},
+    cachePath,
+  };
+
+  if (fs.existsSync(bundledTrainedData)) {
+    workerOptions.langPath = serverDir;
+    workerOptions.gzip = false;
+  }
+
+  return createWorker('eng', 1, workerOptions);
+}
+
+/**
  * runOcrWithPsm
  *
- * Runs Tesseract with a specific PSM mode and returns the result.
+ * Runs Tesseract with a specific PSM mode on an existing worker and returns the result.
  *
+ * @param {Object} worker - initialized Tesseract worker
  * @param {Buffer} preprocessed - preprocessed image buffer
  * @param {number} psm - Tesseract page segmentation mode
  * @returns {Promise<{ rawText, confidence, wordCount }>}
  */
-async function runOcrWithPsm(preprocessed, psm) {
-  let worker = null;
-  try {
-    worker = await createWorker('eng', 1, {
-      logger: () => {},  // suppress progress logs
-    });
+async function runOcrWithPsm(worker, preprocessed, psm) {
+  await worker.setParameters({
+    tessedit_pageseg_mode: psm,
+  });
 
-    // Set PSM via Tesseract parameter
-    await worker.setParameters({
-      tessedit_pageseg_mode: psm,
-    });
+  const { data } = await worker.recognize(preprocessed);
 
-    const { data } = await worker.recognize(preprocessed);
+  const rawText = (data.text || '').trim();
+  const confidence = typeof data.confidence === 'number' ? Math.round(data.confidence) : 0;
+  const wordCount = rawText.split(/\s+/).filter(w => w.length > 0).length;
 
-    const rawText = (data.text || '').trim();
-    const confidence = typeof data.confidence === 'number' ? Math.round(data.confidence) : 0;
-    const wordCount = rawText.split(/\s+/).filter(w => w.length > 0).length;
-
-    return { rawText, confidence, wordCount };
-  } finally {
-    if (worker) {
-      await worker.terminate().catch(() => {});
-    }
-  }
+  return { rawText, confidence, wordCount };
 }
 
 /**
@@ -128,16 +146,18 @@ async function runOcrWithPsm(preprocessed, psm) {
  * }
  */
 async function extractText(imageBuffer) {
+  let worker = null;
   try {
     // Step 1: Preprocess for better OCR
     const preprocessed = await preprocessImage(imageBuffer);
 
-    // Step 2: Try multiple PSM modes and pick the best result
+    // Step 2: Initialize a single worker and reuse across PSM modes
+    worker = await createOcrWorker();
     let bestResult = null;
 
     for (const psm of PSM_STRATEGY) {
       try {
-        const result = await runOcrWithPsm(preprocessed, psm);
+        const result = await runOcrWithPsm(worker, preprocessed, psm);
 
         if (result.wordCount >= MIN_WORD_COUNT) {
           // Prefer higher confidence; break early if we get a good result
@@ -194,6 +214,10 @@ async function extractText(imageBuffer) {
       psm:           null,
       error: 'OCR processing failed. Please try a clearer image.',
     };
+  } finally {
+    if (worker) {
+      await worker.terminate().catch(() => {});
+    }
   }
 }
 
