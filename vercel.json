@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "fluid": true,
-  "installCommand": "npm install --prefix frontend && npm install --prefix server",
+  "installCommand": "npm install --prefix frontend --include=dev && npm install --prefix server",
   "buildCommand": "npm --prefix frontend run build",
   "outputDirectory": "frontend/dist",
   "functions": {
