@@ -7,7 +7,7 @@
   "functions": {
     "api/index.js": {
       "maxDuration": 300,
-      "includeFiles": "{server/eng.traineddata,data/vector_store.json}",
+      "includeFiles": "{server/eng.traineddata,data/vector_store.json,server/node_modules/tesseract.js{,-core}/**,server/node_modules/onnxruntime-node/bin/napi-v3/linux/**,server/node_modules/@xenova/transformers/dist/*.wasm}",
       "excludeFiles": "{frontend/**,docs/**,stitch*/**,server/{tests,scripts}/**,**/onnxruntime-node/**/{darwin,win32}/**,**/@img/*{darwin,win32}*,**/@xenova/**/.cache/**,**/{puppeteer-core,jest}/**,**/*.map}"
     }
   },

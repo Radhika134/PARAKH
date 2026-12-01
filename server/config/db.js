@@ -2,15 +2,30 @@ const mongoose = require('mongoose');
 
 let isConnected = false;
 let connectPromise = null;
+let listenersBound = false;
+
+function bindConnectionListeners() {
+  if (listenersBound) return;
+  listenersBound = true;
+  mongoose.connection.on('disconnected', () => {
+    isConnected = false;
+  });
+  mongoose.connection.on('error', () => {
+    isConnected = false;
+  });
+}
 
 /**
  * connectDB
  * Connects to MongoDB using process.env.MONGO_URI.
  * Reuses active connections and in-flight connection promises across
- * serverless invocations while degrading gracefully on connection failure.
+ * serverless invocations while recovering cleanly after transient failures.
  */
 const connectDB = async () => {
-  if (isConnected && mongoose.connection.readyState === 1) {
+  bindConnectionListeners();
+
+  if (mongoose.connection.readyState === 1) {
+    isConnected = true;
     return mongoose.connection;
   }
 
@@ -18,6 +33,7 @@ const connectDB = async () => {
     return connectPromise;
   }
 
+  isConnected = false;
   const mongoUri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/parakh_db';
 
   connectPromise = mongoose
